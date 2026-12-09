@@ -1,0 +1,202 @@
+"""화면 시험. 실제 창을 띄우지 않고(offscreen) 위젯 상태를 확인한다."""
+import os
+
+import pytest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+pytest.importorskip("PySide6.QtWidgets")
+
+from PySide6.QtCore import QMimeData, QPoint, Qt, QUrl          # noqa: E402
+from PySide6.QtGui import QDropEvent                            # noqa: E402
+from PySide6.QtWidgets import QApplication, QMessageBox         # noqa: E402
+
+from app.audit.store import AuditStore                          # noqa: E402
+from app.criteria.pack import CriteriaPack                      # noqa: E402
+from app.pipeline import review_bytes                           # noqa: E402
+from app.ui import viewmodel as vm                              # noqa: E402
+from app.ui.main_window import MainWindow                       # noqa: E402
+from tests.python.conftest import hwpx_bytes, make_rrn          # noqa: E402
+
+
+@pytest.fixture(scope="session")
+def qapp():
+    return QApplication.instance() or QApplication([])
+
+
+@pytest.fixture
+def window(qapp, pack, tmp_path):
+    w = MainWindow(pack, tmp_path / "h.db")
+    yield w
+    w.close()
+
+
+def wait_for_worker(view, qapp):
+    assert view.worker is not None
+    assert view.worker.wait(20_000)
+    qapp.processEvents()
+    qapp.processEvents()
+
+
+def column(table, col):
+    return [table.item(r, col).text() for r in range(table.rowCount())]
+
+
+# ------------------------------------------------------------ 화면 없는 변환 로직
+def test_viewmodel_rows(pack):
+    rrn = make_rrn()
+    review = review_bytes("명단.hwpx", hwpx_bytes([f"번호 {rrn}"], header="머리말 010-1234-5678"), pack)
+    findings = vm.finding_rows(review, pack)
+    assert all(len(row) == len(vm.FINDING_HEADERS) for row in findings)
+    rrn_row = next(r for r in findings if r[1].startswith("주민등록번호"))
+    assert rrn_row[2] == "S" and rrn not in rrn_row[4] and "개인정보 보호법 제24조의2" in rrn_row[6]
+    assert any("[머리말·꼬리말]" in r[5] for r in findings)
+    verdicts = vm.verdict_rows(review, pack)
+    assert [v[1] for v in verdicts] == ["불가", "불가", "조건부", "조건부"]
+    row = vm.history_row(review)
+    assert row[1] == "명단.hwpx" and row[3] == "불가" and len(row) == len(vm.HISTORY_HEADERS)
+    assert any(n.startswith("[기준]") for n in vm.notice_lines(review))
+
+
+def test_document_rows_show_build_state(pack):
+    rows = vm.document_rows(pack)
+    assert len(rows) == len(pack.documents)
+    law = next(r for r in rows if r[0] == "개인정보 보호법")
+    assert law[3] == "시행예정" and law[4] == "2027-03-09"
+
+
+# ------------------------------------------------------------ 검토 화면
+def test_review_flow_shows_result_and_saves_history(window, qapp, tmp_path):
+    rrn = make_rrn()
+    doc = tmp_path / "명단.hwpx"
+    doc.write_bytes(hwpx_bytes([f"신청인 {rrn}"]))
+    clean = tmp_path / "공지.txt"
+    clean.write_text("행사 안내문입니다.", encoding="utf-8")
+
+    view = window.review
+    view.start([doc, clean])
+    wait_for_worker(view, qapp)
+
+    assert view.files.count() == 2 and "2개 파일 검토 완료" in view.status.text()
+    labels = [view.files.item(i).text() for i in range(view.files.count())]
+    assert "[S] 명단.hwpx" in labels and "[O] 공지.txt" in labels
+
+    view.files.setCurrentRow(labels.index("[S] 명단.hwpx"))
+    result = view.result
+    assert result.title.text() == "명단.hwpx" and "민감(S) 추정" in result.grade.text()
+    assert column(result.verdicts, 1) == ["불가", "불가", "조건부", "조건부"]
+    assert any("주민등록번호" in t for t in column(result.findings, 1))
+    assert rrn not in " ".join(column(result.findings, 4))          # 화면에도 원문이 나오지 않는다
+    assert view.save_report.isEnabled()
+
+    # 이력 화면이 자동으로 갱신된다
+    assert window.history.table.rowCount() == 2
+
+
+def test_folder_is_expanded_and_unreadable_file_is_undecidable(window, qapp, tmp_path):
+    folder = tmp_path / "자료"
+    (folder / "하위").mkdir(parents=True)
+    (folder / "a.txt").write_text("내용", encoding="utf-8")
+    (folder / "하위" / "스캔.png").write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00" * 20)
+    window.review.start([folder])
+    wait_for_worker(window.review, qapp)
+    labels = [window.review.files.item(i).text() for i in range(window.review.files.count())]
+    assert sorted(labels) == ["[O] a.txt", "[판정불가] 스캔.png"]
+    window.review.files.setCurrentRow(labels.index("[판정불가] 스캔.png"))
+    assert set(column(window.review.result.verdicts, 1)) == {"판정불가"}
+
+
+def test_drop_event_starts_review(window, qapp, tmp_path):
+    doc = tmp_path / "끌어놓기.txt"
+    doc.write_text("서버 10.20.30.40", encoding="utf-8")
+    mime = QMimeData()
+    mime.setUrls([QUrl.fromLocalFile(str(doc))])
+    event = QDropEvent(QPoint(10, 10), Qt.CopyAction, mime, Qt.LeftButton, Qt.NoModifier)
+    window.review.drop.dropEvent(event)
+    wait_for_worker(window.review, qapp)
+    assert window.review.files.item(0).text() == "[S] 끌어놓기.txt"
+
+
+def test_empty_selection_reports_nothing_to_review(window, tmp_path):
+    window.review.start([tmp_path / "없는파일.txt"])
+    assert window.review.worker is None and "검토할 파일이 없습니다" in window.review.status.text()
+
+
+def test_report_file_contains_basis_but_not_original(window, qapp, tmp_path):
+    rrn = make_rrn()
+    doc = tmp_path / "명단.txt"
+    doc.write_text(f"번호 {rrn}", encoding="utf-8")
+    window.review.start([doc])
+    wait_for_worker(window.review, qapp)
+    out = tmp_path / "결과서.txt"
+    window.review.write_report(window.review.result.review, out)
+    text = out.read_text(encoding="utf-8")
+    assert "개인정보 보호법 제24조의2" in text and "담당자의 확인이 필요" in text and rrn not in text
+
+
+# ------------------------------------------------------------ 이력 화면
+def test_history_search_select_and_verify(qapp, pack, tmp_path, monkeypatch):
+    db = tmp_path / "h.db"
+    store = AuditStore(db)
+    review_bytes("예산보고.txt", "예산 집행 내역".encode(), pack, store=store)
+    review_bytes("서버목록.txt", "서버 10.1.1.1".encode(), pack, store=store)
+    store.close()
+    window = MainWindow(pack, db)
+    history = window.history
+    assert history.table.rowCount() == 2 and history.count.text() == "2건"
+
+    history.name.setText("서버")
+    history.refresh()
+    assert column(history.table, 1) == ["서버목록.txt"]
+    history.table.selectRow(0)
+    assert history.result.title.text() == "서버목록.txt"
+    assert "10.1.***.***" in column(history.result.findings, 4)
+
+    history.name.setText("")
+    history.since.setText("2999-01-01")
+    history.refresh()
+    assert history.table.rowCount() == 0
+
+    shown = []
+    monkeypatch.setattr(QMessageBox, "information", lambda *a: shown.append("ok"))
+    monkeypatch.setattr(QMessageBox, "warning", lambda *a: shown.append("warn"))
+    assert history.verify() == [] and shown == ["ok"]
+    window.close()
+
+
+# ------------------------------------------------------------ 기준 화면
+def test_criteria_view_lists_documents_and_rules(window, pack):
+    view = window.criteria
+    assert view.documents.rowCount() == len(pack.documents)
+    assert view.rules.rowCount() == len(pack.rules)
+    assert "기준팩 검사: 통과" in view.state.text()
+    assert "PI-RRN" in column(view.rules, 0)
+
+
+def test_criteria_build_from_folder_updates_views(qapp, pack_copy, tmp_path):
+    import yaml
+
+    manifest = yaml.safe_load((pack_copy / "manifest.yaml").read_text(encoding="utf-8"))
+    for d in manifest["documents"]:
+        d["usage"] = "판별기준" if d["id"] == "keco-cyber" else d["usage"]
+    src = tmp_path / "src"
+    src.mkdir()
+    keco = next(d for d in manifest["documents"] if d["id"] == "keco-cyber")
+    (src / keco["source"]).write_bytes(hwpx_bytes(["제1조(목적) 시험용 조문이다.", "제2조(정의) 용어"]))
+
+    window = MainWindow(CriteriaPack(pack_copy), tmp_path / "h.db")
+    view = window.criteria
+    assert "원문이 빌드되지 않았습니다" in view.state.text()
+    changed = []
+    view.pack_changed.connect(changed.append)
+    view.build(src)
+    assert view.worker.wait(20_000)
+    qapp.processEvents()
+    qapp.processEvents()
+    assert changed and changed[0].built
+    assert window.review.pack is changed[0]                      # 검토 화면이 새 기준을 쓴다
+    row = next(r for r in range(view.documents.rowCount())
+               if view.documents.item(r, 0).text().startswith("한국환경공단"))
+    assert view.documents.item(row, 6).text() == "2"
+    # 시험용 원문에는 제14조 등이 없으므로 검사 문제가 화면에 드러나야 한다
+    assert "근거 조항 'keco-cyber#제14조'가 기준 문서에 없음" in view.state.text()
+    window.close()

@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "문서 외부 공개·활용 적합성 판별 프로그램"
 requires-python = ">=3.11"
 dependencies = [
-  "pypdf", "python-docx", "openpyxl", "python-pptx", "olefile", "PyYAML", "charset-normalizer",
+  "pypdf", "python-docx", "openpyxl", "python-pptx", "olefile", "PyYAML", "charset-normalizer", "PySide6-Essentials",
 ]
 
 [project.optional-dependencies]

@@ -1,5 +1,6 @@
 """명령줄 실행기.
 
+  python -m app gui                       화면 실행
   python -m app review 파일...            파일 검토
   python -m app history [--verify]        판별 이력 조회·무결성 확인
   python -m app criteria build --sources  기준팩 빌드
@@ -105,6 +106,12 @@ def cmd_criteria(args) -> int:
     return 0
 
 
+def cmd_gui(args) -> int:
+    from app.ui.main_window import run
+
+    return run(Path(args.pack) if args.pack else None, Path(args.db) if args.db else None)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m app", description="문서 외부 공개·활용 적합성 판별")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -128,6 +135,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("action", choices=["build", "validate", "list"])
     p.add_argument("--pack"), p.add_argument("--sources")
     p.set_defaults(func=cmd_criteria)
+
+    p = sub.add_parser("gui", help="화면 실행")
+    p.add_argument("--pack"), p.add_argument("--db")
+    p.set_defaults(func=cmd_gui)
 
     args = parser.parse_args(argv)
     return args.func(args)
