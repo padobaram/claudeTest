@@ -1,0 +1,36 @@
+# C. 정보시스템 보안정보 (누출금지정보)
+- id: SYS-IP
+  category: C
+  name: IP 주소
+  pattern: '(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])'
+  validator: ipv4
+  mask: ipv4
+  grade: S
+  basis:
+    - {ref: "keco-cyber#제14조", detail: "제2항제1호"}
+- id: SYS-CREDENTIAL
+  category: C
+  name: 계정·비밀번호 기재
+  pattern: '(?i)(?:password|passwd|pwd|비밀번호|패스워드)\s*[:=]\s*\S{4,}'
+  validator: check
+  mask: full
+  grade: S
+  basis:
+    - {ref: "keco-cyber#제14조", detail: "제2항제3호"}
+- id: SYS-PRIVATE-KEY
+  category: C
+  name: 개인키(비밀키) 블록
+  pattern: '-----BEGIN (?:RSA |EC |DSA |OPENSSH |ENCRYPTED )?PRIVATE KEY-----'
+  mask: none
+  grade: S
+  basis:
+    - {ref: "keco-cyber#제14조", detail: "제2항제3호"}
+- id: SYS-CONFIG-KEYWORD
+  category: C
+  name: 시스템 구성·취약점·보안설정 자료 표현
+  pattern: '(?:정보통신망|전산망|네트워크|시스템)\s*구성도|IP\s*(?:주소\s*)?(?:현황|대장|할당\s*내역)|방화벽\s*(?:정책|룰|설정)|취약점\s*(?:분석|점검|진단)\s*(?:[·ㆍ]\s*평가\s*)?결과'
+  validator: check
+  mask: none
+  grade: S
+  basis:
+    - {ref: "keco-cyber#제14조", detail: "제2항제2호·제4호·제7호"}

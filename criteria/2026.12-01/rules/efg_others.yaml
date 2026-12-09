@@ -1,0 +1,26 @@
+# E. 공간정보 / F. 국회 요구 자료 / G. 문서 속성
+- id: GEO-COORDINATE
+  category: E
+  name: 좌표 기재(공간정보 여부 확인)
+  pattern: '(?:좌표|경위도|위도|경도)[^\n]{0,20}?\d{2,3}\.\d{4,}'
+  validator: check
+  mask: partial
+  grade: S
+  basis:
+    - {ref: "keco-cyber#제14조", detail: "제2항제10호의2"}
+- id: NA-REQUEST
+  category: F
+  name: 국회 요구 자료 표현
+  pattern: '국회\s*(?:요구|제출)\s*자료|의원\s*요구\s*자료|국정감사\s*(?:요구|제출)\s*자료'
+  validator: check
+  mask: none
+  grade: S
+  basis:
+    - {ref: "keco-cyber#제2조", detail: "제13호나목"}
+- id: META-PERSON
+  category: G
+  name: 문서 속성의 작성자·수정자 정보
+  pattern: '\S.*'
+  location: "'(?:author|creator|last_modified_by|last_saved_by|lastsaveby)'"
+  scope: [metadata]
+  mask: partial

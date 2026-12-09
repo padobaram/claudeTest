@@ -1,0 +1,52 @@
+# 활용 목적별 판정 매트릭스 (초기 설정안, 보안담당부서 확인 후 확정)
+#  등급: O(공개 추정) / S?(민감 의심, 확인 필요) / S(민감 추정) / C(기밀 추정)
+#  판정: 가능 / 조건부 / 불가
+purposes:
+  - id: publish
+    name: 홈페이지 등 외부 공개
+    verdict: {O: 가능, "S?": 조건부, S: 불가, C: 불가}
+    conditions:
+      "S?": 탐지 항목이 실제 비공개 대상인지 담당자가 확인
+      S: 비식별·부분공개 조치 후 다시 검토하면 조건부 가능
+    basis:
+      - {ref: "keco-cyber#제71조"}
+      - {ref: "keco-cyber#제2조", detail: "제14호"}
+  - id: commercial_ai
+    name: 상용(외부) 생성형 AI 입력
+    verdict: {O: 가능, "S?": 조건부, S: 불가, C: 불가}
+    conditions:
+      "S?": 탐지 항목이 실제 비공개 정보·개인정보인지 담당자가 확인
+    basis:
+      - {ref: "nis-genai-guide", detail: "비공개 정보·개인정보 등 민감한 정보 입력 금지"}
+      - {ref: "nis-ai-guidebook", detail: "상용 AI서비스 활용 유형은 공개등급 데이터 사용"}
+  - id: internal_ai_training
+    name: 기관 내부 AI 학습데이터 활용
+    verdict: {O: 가능, "S?": 조건부, S: 조건부, C: 조건부}
+    conditions:
+      "S?": 탐지 항목 확인 후 등급에 맞는 시스템에서 활용
+      S: 민감등급 이상 AI 시스템에 한함. 개인정보·비공개정보는 기관 내부 절차에 따라 사전보고·승인
+      C: 기밀등급 AI 시스템에 한함. 사전보고·승인 필요
+    basis:
+      - {ref: "nis-ai-guidebook", detail: "M07 보안등급에 맞는 학습데이터 구성·활용"}
+      - {ref: "mcee-review-manual", detail: "AI 학습데이터 점검 항목"}
+  - id: external_provision
+    name: 외부 기관·용역업체 제공
+    verdict: {O: 가능, "S?": 조건부, S: 조건부, C: 불가}
+    conditions:
+      "S?": 탐지 항목이 누출금지정보·개인정보인지 담당자가 확인
+      S: 누출금지정보는 제외하고 제공. 개인정보는 개인정보 보호법 제17조·제18조 요건 충족 시에만
+    basis:
+      - {ref: "keco-cyber#제14조", detail: "제2항 누출금지정보 목록"}
+      - {ref: "keco-cyber#제32조"}
+      - {ref: "pipa#제17조"}
+      - {ref: "pipa#제18조"}
+
+# 이 규칙이 탐지되면 모든 목적을 '불가'로 판정한다(비밀·대외비는 보안업무규정 소관).
+halt_rules: [MARK-SECRET, MARK-DAEOEBI]
+
+# 같은 개인 식별정보 규칙이 이 건수 이상 탐지되면 집합에 따른 등급 상향을 경고한다.
+aggregation:
+  threshold: 50
+  rule_prefix: "PI-"
+  basis:
+    - {ref: "keco-cyber#제41조의2", detail: "제4항"}

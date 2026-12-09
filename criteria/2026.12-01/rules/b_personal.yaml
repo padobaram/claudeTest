@@ -1,0 +1,99 @@
+# B. 개인정보
+- id: PI-RRN
+  category: B
+  name: 주민등록번호·외국인등록번호
+  pattern: '(?<!\d)\d{6}\s?[-–]\s?[1-8]\d{6}(?!\d)'
+  validator: rrn
+  mask: rrn
+  grade: S
+  scope: [body, header, comment, hidden, metadata]
+  basis:
+    - {ref: "pipa#제24조의2"}
+    - {ref: "pipa-decree#제19조"}
+    - {ref: "keco-cyber#제14조", detail: "제2항제9호"}
+- id: PI-RRN-NOHYPHEN
+  category: B
+  name: 주민등록번호·외국인등록번호(붙임표 없음)
+  pattern: '(?<!\d)\d{6}[1-8]\d{6}(?!\d)'
+  validator: rrn_strict
+  mask: rrn
+  grade: S
+  scope: [body, header, comment, hidden, metadata]
+  basis:
+    - {ref: "pipa#제24조의2"}
+    - {ref: "pipa-decree#제19조"}
+    - {ref: "keco-cyber#제14조", detail: "제2항제9호"}
+- id: PI-PASSPORT
+  category: B
+  name: 여권번호
+  pattern: '(?<![A-Za-z0-9])(?:[MSRODG]\d{8}|[MSRODG]\d{3}[A-Z]\d{4})(?![A-Za-z0-9])'
+  context: '여권|passport|Passport|PASSPORT'
+  context_window: 40
+  mask: partial
+  grade: S
+  basis:
+    - {ref: "pipa#제24조"}
+    - {ref: "pipa-decree#제19조"}
+- id: PI-DRIVER
+  category: B
+  name: 운전면허번호
+  pattern: '(?<!\d)(?:1[1-9]|2[0-8])-\d{2}-\d{6}-\d{2}(?!\d)'
+  mask: partial
+  grade: S
+  basis:
+    - {ref: "pipa#제24조"}
+    - {ref: "pipa-decree#제19조"}
+- id: PI-MOBILE
+  category: B
+  name: 휴대전화번호
+  pattern: '(?<!\d)01[016789][-.\s]?\d{3,4}[-.\s]?\d{4}(?!\d)'
+  validator: check
+  mask: phone
+  grade: S
+  scope: [body, header, comment, hidden, metadata]
+  basis:
+    - {ref: "pipa#제2조", detail: "제1호"}
+    - {ref: "keco-cyber#제14조", detail: "제2항제9호"}
+- id: PI-EMAIL
+  category: B
+  name: 전자우편 주소
+  pattern: '[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}'
+  validator: check
+  mask: email
+  grade: S
+  scope: [body, header, comment, hidden, metadata]
+  basis:
+    - {ref: "pipa#제2조", detail: "제1호"}
+    - {ref: "keco-cyber#제14조", detail: "제2항제9호"}
+- id: PI-CARD
+  category: B
+  name: 카드번호
+  pattern: '(?<!\d)(?:\d{4}[-\s]){3}\d{3,4}(?!\d)'
+  validator: luhn
+  mask: partial
+  grade: S
+  basis:
+    - {ref: "pipa#제2조", detail: "제1호"}
+    - {ref: "keco-cyber#제14조", detail: "제2항제9호"}
+- id: PI-ACCOUNT
+  category: B
+  name: 계좌번호
+  pattern: '(?<!\d)\d{2,6}-\d{2,6}-\d{2,8}(?:-\d{1,3})?(?!\d)'
+  context: '계좌|은행|예금주|입금'
+  context_window: 40
+  validator: check
+  mask: partial
+  grade: S
+  basis:
+    - {ref: "pipa#제2조", detail: "제1호"}
+    - {ref: "keco-cyber#제14조", detail: "제2항제9호"}
+- id: PI-SENSITIVE-KEYWORD
+  category: B-2
+  name: 민감정보 관련 표현
+  pattern: '진단명|병력|장애\s*(?:등급|유형|정도)|범죄\s*경력|전과\s*기록|노동조합\s*가입|정당\s*가입|유전자\s*검사\s*결과|건강\s*검진\s*결과'
+  validator: check
+  mask: none
+  grade: S
+  basis:
+    - {ref: "pipa#제23조"}
+    - {ref: "pipa-decree#제18조"}

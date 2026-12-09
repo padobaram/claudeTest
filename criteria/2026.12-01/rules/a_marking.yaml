@@ -1,0 +1,40 @@
+# A. 등급·공개구분 표시
+- id: MARK-SECRET
+  category: A
+  name: 비밀 등급 표시
+  # 줄 전체가 표시일 때만 잡는다. 본문에서 비밀을 '언급'하는 줄은 제외한다.
+  pattern: '(?m)^[^\w\n]*[ⅠⅡⅢ123]\s*급\s*비\s*밀\s*(?:\([^)\n]{0,30}\))?[^\w\n]*$'
+  where: marking
+  grade: C
+  mask: none
+  basis:
+    - {ref: "keco-cyber#제2조", detail: "제11호가목"}
+- id: MARK-DAEOEBI
+  category: A
+  name: 대외비 표시
+  # 줄 전체가 표시일 때만 잡는다. 예: 대외비, [대 외 비], 대외비(2027.12.31.까지)
+  pattern: '(?m)^[^\w\n]*대\s*외\s*비\s*(?:\([^)\n]{0,30}\))?[^\w\n]*$'
+  where: marking
+  grade: C
+  mask: none
+  basis:
+    - {ref: "keco-cyber#제2조", detail: "제11호나목"}
+- id: MARK-NONPUBLIC-FIELD
+  category: A
+  name: 공개구분 비공개·부분공개 표시(해당 호에 따라 기밀등급일 수 있음)
+  pattern: '공개\s*(?:구분|여부)\s*[:：]?\s*(?:비\s*공\s*개|부분\s*공개)'
+  grade: S
+  mask: none
+  basis:
+    - {ref: "keco-cyber#제2조", detail: "제11호다목, 제13호가목"}
+    - {ref: "keco-cyber#제14조", detail: "제2항제8호"}
+- id: MARK-NONPUBLIC
+  category: A
+  name: 비공개 표시(해당 호에 따라 기밀등급일 수 있음)
+  pattern: '^\s*[\[(<〈【]?\s*비\s*공\s*개\s*[\])>〉】]?\s*$'
+  where: marking
+  grade: S
+  mask: none
+  basis:
+    - {ref: "keco-cyber#제2조", detail: "제11호다목, 제13호가목"}
+    - {ref: "keco-cyber#제14조", detail: "제2항제8호"}

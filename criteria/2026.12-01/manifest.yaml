@@ -1,0 +1,115 @@
+# 기준팩 문서 목록.
+#  status   : 시행 | 시행예정 | 개정안 | 폐지
+#  usage    : 판별기준 | 참고 | 미사용
+#  segmenter: article(조문 단위) | page(쪽 단위) | block(단락 묶음)
+#  source   : 원문 파일명. 원문은 저장소에 올리지 않고 빌드할 때 지정한다.
+version: "2026.12-01"
+documents:
+  - id: pipa
+    title: 개인정보 보호법
+    issuer: 개인정보보호위원회
+    kind: 법률
+    number: 법률 제21910호
+    effective_date: "2027-03-09"
+    status: 시행예정
+    usage: 판별기준
+    segmenter: article
+    source: "개인정보 보호법(법률)(제21910호)(20270309).hwpx"
+    note: 2026-09-08 일부개정, 2027-03-09 시행 판본
+  - id: pipa-decree
+    title: 개인정보 보호법 시행령
+    issuer: 개인정보보호위원회
+    kind: 대통령령
+    number: 대통령령 제36804호
+    effective_date: "2026-11-10"
+    status: 시행
+    usage: 판별기준
+    segmenter: article
+    source: "개인정보 보호법 시행령(대통령령)(제36804호)(20261110).hwpx"
+    note: 시행일은 파일명 기준
+  - id: pipa-safety
+    title: 개인정보의 안전성 확보조치 기준
+    issuer: 개인정보보호위원회
+    kind: 고시
+    number: 고시 제2026-9호
+    effective_date: "2026-07-01"
+    status: 시행
+    usage: 참고
+    segmenter: article
+    source: "개인정보의 안전성 확보조치 기준(고시)(제2026-9호)(20260701).hwpx"
+    note: 시행일은 파일명 기준
+  - id: mcee-cyber
+    title: 기후에너지환경부 사이버보안 업무지침
+    issuer: 기후에너지환경부
+    kind: 훈령
+    number: 훈령 제44호
+    status: 시행
+    usage: 판별기준
+    segmenter: article
+    source: "2607_기후에너지환경부 사이버보안 업무지침(기후부 훈령).hwpx"
+    note: 시행일 미확인(파일명의 2607만 확인됨)
+  - id: keco-cyber
+    title: 한국환경공단 사이버보안 업무지침 개정(안)
+    issuer: 한국환경공단
+    kind: 내부지침
+    status: 개정안
+    usage: 판별기준
+    segmenter: article
+    source: "2612_한국환경공단 사이버보안 업무지침 개정(안).hwpx"
+    note: 확정본이 나오면 교체
+  - id: mcee-review-manual
+    title: 기후에너지환경부 보안성검토 매뉴얼(26년)
+    issuer: 기후에너지환경부
+    kind: 매뉴얼
+    status: 시행
+    usage: 판별기준
+    segmenter: block
+    source: "1. 기후에너지환경부 보안성검토매뉴얼(26년).hwpx"
+  - id: mcee-verif-manual
+    title: 기후에너지환경부 보안적합성 검증 매뉴얼(26년)
+    issuer: 기후에너지환경부
+    kind: 매뉴얼
+    status: 시행
+    usage: 참고
+    segmenter: block
+    source: "2. 기후에너지환경부 보안적합성검증 매뉴얼(26년).hwpx"
+  - id: mcee-stage-guide
+    title: 기후에너지환경부 정보화사업 단계별 보안 가이드라인(26년)
+    issuer: 기후에너지환경부
+    kind: 매뉴얼
+    status: 시행
+    usage: 판별기준
+    segmenter: block
+    source: "3. 기후에너지환경부 정보화사업 단계별 보안 가이드라인(26년).hwpx"
+  - id: nis-ai-guidebook
+    title: 국가·공공기관 AI보안 가이드북
+    issuer: 국가정보원
+    kind: 가이드
+    status: 시행
+    usage: 판별기준
+    segmenter: page
+    source: "2512_국가·공공기관 AI보안 가이드북(국정원).pdf"
+  - id: nis-genai-guide
+    title: 챗GPT 등 생성형 AI 활용 보안 가이드라인
+    issuer: 국가정보원
+    kind: 가이드
+    status: 시행
+    usage: 판별기준
+    segmenter: page
+    source: "2601_챗GPT 등 생성형 AI 활용 보안 가이드라인(국정원).pdf"
+  - id: nis-ai-checklist
+    title: AI 정보화사업 보안성검토 체크리스트 해설서
+    issuer: 국가정보원
+    kind: 가이드
+    status: 시행
+    usage: 판별기준
+    segmenter: page
+    source: "2607_AI_정보화사업_보안성검토_체크리스트_해설서(국정원).pdf"
+  - id: keco-pi-edu
+    title: 2026년 한국환경공단 개인정보보호교육
+    issuer: 한국환경공단
+    kind: 교육자료
+    status: 시행
+    usage: 참고
+    segmenter: page
+    source: "2605_2026년 한국환경공단_개인정보보호교육(환경공단).pdf"
