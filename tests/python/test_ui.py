@@ -167,7 +167,8 @@ def test_history_search_select_and_verify(qapp, pack, tmp_path, monkeypatch):
 def test_criteria_view_lists_documents_and_rules(window, pack):
     view = window.criteria
     assert view.documents.rowCount() == len(pack.documents)
-    assert view.rules.rowCount() == len(pack.rules)
+    assert view.rules.rowCount() == len(pack.rules) + 1       # 이름 탐지 설정 한 줄 포함
+    assert "PI-NAME" in column(view.rules, 0)
     assert "기준팩 검사: 통과" in view.state.text()
     assert "PI-RRN" in column(view.rules, 0)
 

@@ -20,6 +20,8 @@ class Segment:
     text: str
     location: str
     part: str = PART_BODY
+    cells: list[str] | None = None       # 표의 한 줄일 때: 칸 위치를 유지한 값 목록
+    cell: tuple[int, int, int] | None = None   # 표 안의 문단일 때: (표 번호, 행, 열)
 
 
 @dataclass

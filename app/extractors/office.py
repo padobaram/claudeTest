@@ -37,7 +37,8 @@ def extract_docx(name: str, data: bytes) -> ExtractResult:
                 if text and (not cells or cells[-1] != text):  # 병합 셀 중복 제거
                     cells.append(text)
             if cells:
-                result.segments.append(Segment(" | ".join(cells), f"표 {t_no} {r_no}행"))
+                result.segments.append(Segment(" | ".join(cells), f"표 {t_no} {r_no}행",
+                                               cells=[c.text.strip() for c in row.cells]))
     for s_no, section in enumerate(document.sections, 1):
         for label, part in (("머리말", section.header), ("꼬리말", section.footer)):
             if part is None or part.is_linked_to_previous:
@@ -88,7 +89,8 @@ def extract_xlsx(name: str, data: bytes) -> ExtractResult:
                 if dim is not None and dim.hidden:
                     row_part = PART_HIDDEN
                 result.segments.append(Segment(
-                    " | ".join(values), f"시트 '{label}' {row[0].row}행", row_part))
+                    " | ".join(values), f"시트 '{label}' {row[0].row}행", row_part,
+                    cells=["" if c.value is None else str(c.value).strip() for c in row]))
             if cells_seen > MAX_CELLS:
                 break
         if cells_seen > MAX_CELLS:

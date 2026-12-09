@@ -30,6 +30,10 @@ def extract(name: str, data: bytes) -> ExtractResult:
         result.status, result.reason = STATUS_FAILED, "문자 인코딩을 판별할 수 없음"
         return result
     lines = text.splitlines()
+    delimiter = {"csv": ",", "tsv": "\t"}.get(name.rsplit(".", 1)[-1].lower()) if "." in name else None
+    if delimiter:
+        _rows(result, text, delimiter)
+        return result
     buf: list[str] = []
     start, size = 1, 0
     for no, line in enumerate(lines, 1):
@@ -51,3 +55,23 @@ def _flush(result: ExtractResult, buf: list[str], start: int, end: int) -> None:
     if chunk:
         loc = f"{start}행" if start == end else f"{start}~{end}행"
         result.segments.append(Segment(chunk, loc))
+
+
+MAX_ROWS = 200_000
+
+
+def _rows(result: ExtractResult, text: str, delimiter: str) -> None:
+    """CSV·TSV는 한 줄을 한 세그먼트로 두고 칸 위치를 보존한다(열 제목으로 성명 열 등을 찾기 위함)."""
+    import csv
+    import io
+
+    count = 0
+    for no, row in enumerate(csv.reader(io.StringIO(text), delimiter=delimiter), 1):
+        cells = [c.strip() for c in row]
+        if any(cells):
+            count += 1
+            result.segments.append(Segment(" | ".join(c for c in cells if c), f"{no}행", cells=cells))
+        if count >= MAX_ROWS:
+            result.status, result.reason = "partial", f"{MAX_ROWS:,}행까지만 검토함"
+            break
+    result.metadata["data_rows"] = str(count)

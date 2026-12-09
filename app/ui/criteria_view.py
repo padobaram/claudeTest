@@ -80,8 +80,14 @@ class CriteriaView(QWidget):
         lines.append("기준팩 검사: 통과" if not errors else "기준팩 검사 문제:\n  " + "\n  ".join(errors))
         self.state.setText("\n".join(lines))
         fill_table(self.documents, vm.document_rows(pack), 3, STATUS_COLORS)
-        fill_table(self.rules, [[r.id, r.category, r.name, r.grade or "참고", vm.basis_text(pack, r.basis)]
-                                for r in pack.rules])
+        rows = [[r.id, r.category, r.name, r.grade or "참고", vm.basis_text(pack, r.basis)]
+                for r in pack.rules]
+        if pack.names:
+            n = pack.names
+            rows.append([n.get("id", "PI-NAME"), n.get("category", "B"),
+                         n.get("name", "사람 이름") + " - 성씨·문맥 기반(names.yaml)",
+                         n.get("grade") or "참고", vm.basis_text(pack, n.get("basis") or [])])
+        fill_table(self.rules, rows)
 
     def _pick_zip(self) -> None:
         name, _ = QFileDialog.getOpenFileName(self, "기준 원문 압축파일", "", "압축파일 (*.zip)")

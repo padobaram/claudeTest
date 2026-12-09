@@ -9,6 +9,7 @@ from pathlib import Path
 from app import __version__
 from app.audit.store import AuditStore
 from app.criteria.pack import CriteriaPack
+from app.detectors.names import NameDetector
 from app.detectors.rules import RuleDetector
 from app.extractors import extract_bytes
 from app.models import STATUS_FAILED, STATUS_OK, ExtractResult, Finding
@@ -31,19 +32,23 @@ def review_bytes(name: str, data: bytes, pack: CriteriaPack, path: str = "",
                  store: AuditStore | None = None, now: datetime | None = None) -> dict:
     now = now or datetime.now().astimezone()
     extracted = extract_bytes(name, data)
-    detector = RuleDetector(pack.rules)
+    detectors = [RuleDetector(pack.rules)]
+    if pack.names:
+        detectors.append(NameDetector(pack.names))
 
     findings: list[Finding] = []
     counts: dict[str, int] = {}
     members = []
     is_archive = bool(extracted.children)
     for member, leaf in _leaves(extracted):
-        leaf_findings = detector.detect(leaf)
+        leaf_findings: list[Finding] = []
+        for detector in detectors:
+            leaf_findings += detector.detect(leaf)
+            for rid, n in detector.last_counts.items():
+                counts[rid] = counts.get(rid, 0) + n
         for f in leaf_findings:
             f.member = member if is_archive else ""
         findings += leaf_findings
-        for rid, n in detector.last_counts.items():
-            counts[rid] = counts.get(rid, 0) + n
         if is_archive:
             members.append({"name": member, "format": leaf.format, "status": leaf.status,
                             "reason": leaf.reason, "findings": len(leaf_findings)})

@@ -56,6 +56,9 @@ class CriteriaPack:
                     self.rules.append(Rule.from_dict(raw))
                 except RuleError as exc:
                     self.rule_errors.append(f"{path.name}: {exc}")
+        names_path = self.root / "names.yaml"
+        self.names: dict | None = (yaml.safe_load(names_path.read_text(encoding="utf-8"))
+                                   if names_path.exists() else None)
         self.clauses: dict[str, dict] = {}
         self.lock: dict = {}
         build = self.root / "build"
@@ -116,6 +119,12 @@ class CriteriaPack:
                 errors.append(f"문서 {doc.id}: 용도 '{doc.usage}'")
         for rule in self.rules:
             errors += self._ref_errors(f"규칙 {rule.id}", rule.basis)
+        if self.names:
+            errors += self._ref_errors("이름 탐지 설정", self.names.get("basis") or [])
+            if self.names.get("grade") and not self.names.get("basis"):
+                errors.append("이름 탐지 설정: 등급에 영향을 주려면 근거(basis)가 있어야 함")
+            if not self.names.get("surnames"):
+                errors.append("이름 탐지 설정: 성씨 목록이 비어 있음")
         for purpose in self.policy.get("purposes", []):
             where = f"정책 {purpose.get('id')}"
             verdicts = purpose.get("verdict", {})

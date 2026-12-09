@@ -70,3 +70,23 @@ def pdf_bytes(pages: list[str]) -> bytes:
         c.showPage()
     c.save()
     return buf.getvalue()
+
+
+def hwpx_table_bytes(rows: list[list[str]], before: list[str] = ()) -> bytes:
+    """표 하나가 들어 있는 HWPX. 실제 한글 파일처럼 칸마다 cellAddr 좌표를 넣는다."""
+    ns = ('xmlns:hs="http://www.hancom.co.kr/hwpml/2011/section" '
+          'xmlns:hp="http://www.hancom.co.kr/hwpml/2011/paragraph"')
+    trs = ""
+    for r, row in enumerate(rows):
+        tcs = "".join(
+            f"<hp:tc><hp:subList><hp:p><hp:run><hp:t>{v}</hp:t></hp:run></hp:p></hp:subList>"
+            f'<hp:cellAddr colAddr="{c}" rowAddr="{r}"/></hp:tc>' for c, v in enumerate(row))
+        trs += f"<hp:tr>{tcs}</hp:tr>"
+    paras = "".join(f"<hp:p><hp:run><hp:t>{p}</hp:t></hp:run></hp:p>" for p in before)
+    section = (f'<?xml version="1.0" encoding="UTF-8"?><hs:sec {ns}>{paras}'
+               f"<hp:p><hp:run><hp:tbl>{trs}</hp:tbl></hp:run></hp:p></hs:sec>")
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("mimetype", "application/hwp+zip")
+        z.writestr("Contents/section0.xml", section)
+    return buf.getvalue()
