@@ -3,6 +3,7 @@
   python -m app gui                       화면 실행
   python -m app review 파일...            파일 검토
   python -m app history [--verify]        판별 이력 조회·무결성 확인
+  python -m app llm bench --model 파일    언어모델 속도·정확도 측정
   python -m app criteria build --sources  기준팩 빌드
   python -m app criteria validate         기준팩 검사
   python -m app criteria list             기준 문서 목록
@@ -18,8 +19,11 @@ from pathlib import Path
 from app.audit.store import AuditStore
 from app.criteria import builder
 from app.criteria.pack import CriteriaPack
+from app.llm.backend import LLMError
+from app.llm.factory import build_context_detector
 from app.pipeline import review_file
 from app.report import render
+from app.settings import Settings
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -47,18 +51,50 @@ def cmd_review(args) -> int:
         print("기준팩에 문제가 있어 검토를 시작하지 않습니다:", *errors, sep="\n  - ", file=sys.stderr)
         return 2
     store = None if args.no_save else AuditStore(args.db or default_db())
+    try:
+        context = _context(pack, args)
+    except LLMError as exc:
+        print(f"언어모델을 쓸 수 없습니다: {exc}", file=sys.stderr)
+        return 2
     reviews = []
     for path in _expand(args.files):
         if not path.exists():
             print(f"파일 없음: {path}", file=sys.stderr)
             continue
-        review = review_file(path, pack, store)
+        review = review_file(path, pack, store, context)
         reviews.append(review)
         if not args.json:
             print(render(review, pack, args.max_findings))
     if args.json:
         print(json.dumps(reviews, ensure_ascii=False, indent=2))
     return 0 if reviews else 1
+
+
+def _context(pack: CriteriaPack, args):
+    """명령줄 옵션이 있으면 그것을, 없으면 저장된 설정을 따른다."""
+    settings = Settings.load()
+    if getattr(args, "model", None):
+        settings.llm_enabled, settings.model_path = True, args.model
+    if getattr(args, "no_llm", False):
+        settings.llm_enabled = False
+    if getattr(args, "thorough", False):
+        settings.llm_mode = "정밀"
+    return build_context_detector(pack, settings)
+
+
+def cmd_llm(args) -> int:
+    from app.llm import bench
+    from app.llm.backend import get_backend
+
+    pack = load_pack(args.pack)
+    try:
+        backend = get_backend(args.model, args.threads or None)
+        result = bench.run(pack, backend, "정밀" if args.thorough else "선별")
+    except LLMError as exc:
+        print(f"언어모델을 쓸 수 없습니다: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(result, ensure_ascii=False, indent=2) if args.json else bench.render(result))
+    return 0
 
 
 def cmd_history(args) -> int:
@@ -122,6 +158,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--no-save", action="store_true", help="이력에 남기지 않음")
     p.add_argument("--json", action="store_true")
     p.add_argument("--max-findings", type=int, default=30)
+    p.add_argument("--model", help="문맥 판단에 쓸 언어모델 파일(GGUF)")
+    p.add_argument("--thorough", action="store_true", help="모든 구간을 언어모델로 판단(느림)")
+    p.add_argument("--no-llm", action="store_true", help="설정과 무관하게 규칙만 사용")
     p.set_defaults(func=cmd_review)
 
     p = sub.add_parser("history", help="판별 이력")
@@ -135,6 +174,14 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("action", choices=["build", "validate", "list"])
     p.add_argument("--pack"), p.add_argument("--sources")
     p.set_defaults(func=cmd_criteria)
+
+    p = sub.add_parser("llm", help="언어모델 속도·정확도 측정")
+    p.add_argument("action", choices=["bench"])
+    p.add_argument("--model", required=True), p.add_argument("--pack")
+    p.add_argument("--threads", type=int, default=0)
+    p.add_argument("--thorough", action="store_true")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_llm)
 
     p = sub.add_parser("gui", help="화면 실행")
     p.add_argument("--pack"), p.add_argument("--db")

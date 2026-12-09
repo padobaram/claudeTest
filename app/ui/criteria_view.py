@@ -71,7 +71,8 @@ class CriteriaView(QWidget):
         pack = self.pack
         self.header.setText(f"기준팩 {pack.version}")
         errors = pack.validate()
-        lines = [f"문서 {len(pack.documents)}개, 탐지 규칙 {len(pack.rules)}개"]
+        lines = [f"문서 {len(pack.documents)}개, 탐지 규칙 {len(pack.rules)}개, "
+                 f"문맥 판단 주제 {len((pack.context or {}).get('topics', []))}개"]
         if pack.built:
             lines.append(f"원문 빌드: {pack.lock.get('built_at', '-')}")
         else:
@@ -87,6 +88,10 @@ class CriteriaView(QWidget):
             rows.append([n.get("id", "PI-NAME"), n.get("category", "B"),
                          n.get("name", "사람 이름") + " - 성씨·문맥 기반(names.yaml)",
                          n.get("grade") or "참고", vm.basis_text(pack, n.get("basis") or [])])
+        ctx = pack.context or {}
+        rows += [[t["id"], t.get("category", ""), t["name"] + " - 언어모델 문맥 판단(context.yaml)",
+                  f"{t.get('grade', ctx.get('grade', 'S'))}(확인필요)", vm.basis_text(pack, t.get("basis") or [])]
+                 for t in ctx.get("topics", [])]
         fill_table(self.rules, rows)
 
     def _pick_zip(self) -> None:

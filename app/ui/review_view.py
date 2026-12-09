@@ -11,8 +11,10 @@ from PySide6.QtWidgets import (QFileDialog, QHBoxLayout, QLabel, QListWidget,
 
 from app.audit.store import AuditStore
 from app.criteria.pack import CriteriaPack
+from app.llm.factory import build_context_detector
 from app.pipeline import review_file
 from app.report import render
+from app.settings import Settings
 from app.ui import viewmodel as vm
 from app.ui.widgets import ResultWidget
 
@@ -22,18 +24,27 @@ class ReviewWorker(QThread):
     reviewed = Signal(str, dict)
     failed = Signal(str, str)
 
-    def __init__(self, paths: list[Path], pack: CriteriaPack, db_path: Path, parent=None):
+    notice = Signal(str)
+
+    def __init__(self, paths: list[Path], pack: CriteriaPack, db_path: Path, parent=None,
+                 settings: Settings | None = None):
         super().__init__(parent)
         self.paths, self.pack, self.db_path = paths, pack, db_path
+        self.settings = settings or Settings()
 
     def run(self) -> None:
+        context = None
+        try:                                   # 모델을 읽지 못해도 규칙 검토는 계속한다
+            context = build_context_detector(self.pack, self.settings)
+        except Exception as exc:
+            self.notice.emit(f"문맥 판단을 쓸 수 없어 규칙만으로 검토합니다: {exc}")
         store = AuditStore(self.db_path)      # SQLite 연결은 쓰는 스레드에서 연다
         try:
             for path in self.paths:
                 if self.isInterruptionRequested():
                     break
                 try:
-                    self.reviewed.emit(str(path), review_file(path, self.pack, store))
+                    self.reviewed.emit(str(path), review_file(path, self.pack, store, context))
                 except Exception as exc:       # 한 파일의 오류가 나머지 검토를 막지 않게 한다
                     self.failed.emit(str(path), f"{type(exc).__name__}: {exc}")
         finally:
@@ -73,9 +84,11 @@ def expand_paths(paths: list[Path]) -> list[Path]:
 class ReviewView(QWidget):
     review_saved = Signal()
 
-    def __init__(self, pack: CriteriaPack, db_path: Path, parent=None):
+    def __init__(self, pack: CriteriaPack, db_path: Path, parent=None, settings: Settings | None = None):
         super().__init__(parent)
         self.pack, self.db_path = pack, db_path
+        self.settings = settings or Settings()
+        self.notice = ""
         self.worker: ReviewWorker | None = None
         self.reviews: dict[str, dict] = {}
         self.done = self.total = 0
@@ -141,7 +154,9 @@ class ReviewView(QWidget):
         self.progress.setValue(0)
         self.progress.setVisible(True)
         self.status.setText(f"{self.total}개 파일 검토 중...")
-        self.worker = ReviewWorker(files, self.pack, self.db_path, self)
+        self.notice = ""
+        self.worker = ReviewWorker(files, self.pack, self.db_path, self, self.settings)
+        self.worker.notice.connect(self._on_notice)
         self.worker.reviewed.connect(self._on_reviewed)
         self.worker.failed.connect(self._on_failed)
         self.worker.finished.connect(self._on_finished)
@@ -168,13 +183,18 @@ class ReviewView(QWidget):
         self._add_item("", f"[오류] {Path(path).name}: {message}", "#616161")
         self._step()
 
+    def _on_notice(self, message: str) -> None:
+        self.notice = message
+        self.status.setText(message)
+
     def _step(self) -> None:
         self.done += 1
         self.progress.setValue(self.done)
 
     def _on_finished(self) -> None:
         self.progress.setVisible(False)
-        self.status.setText(f"{self.done}개 파일 검토 완료. 이력에 저장했습니다.")
+        done = f"{self.done}개 파일 검토 완료. 이력에 저장했습니다."
+        self.status.setText(f"{done}\n{self.notice}" if self.notice else done)
         self.review_saved.emit()
 
     def _select(self, item: QListWidgetItem | None) -> None:

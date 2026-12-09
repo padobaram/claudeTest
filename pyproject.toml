@@ -9,6 +9,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest", "reportlab"]
+llm = ["llama-cpp-python"]   # 문맥 판단(로컬 언어모델)을 쓸 때만 필요
 
 [tool.pytest.ini_options]
 testpaths = ["tests/python"]

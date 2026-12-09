@@ -167,7 +167,7 @@ def test_history_search_select_and_verify(qapp, pack, tmp_path, monkeypatch):
 def test_criteria_view_lists_documents_and_rules(window, pack):
     view = window.criteria
     assert view.documents.rowCount() == len(pack.documents)
-    assert view.rules.rowCount() == len(pack.rules) + 1       # 이름 탐지 설정 한 줄 포함
+    assert view.rules.rowCount() == len(pack.rules) + 1 + len(pack.context["topics"])   # 이름 탐지 한 줄 + 문맥 주제
     assert "PI-NAME" in column(view.rules, 0)
     assert "기준팩 검사: 통과" in view.state.text()
     assert "PI-RRN" in column(view.rules, 0)
@@ -201,3 +201,84 @@ def test_criteria_build_from_folder_updates_views(qapp, pack_copy, tmp_path):
     # 시험용 원문에는 제14조 등이 없으므로 검사 문제가 화면에 드러나야 한다
     assert "근거 조항 'keco-cyber#제14조'가 기준 문서에 없음" in view.state.text()
     window.close()
+
+
+# ------------------------------------------------------------ 설정(문맥 판단)
+def test_settings_tab_saves_and_updates_mode(qapp, pack, tmp_path):
+    from app.settings import Settings
+
+    path = tmp_path / "settings.json"
+    w = MainWindow(pack, tmp_path / "h.db", Settings(), path)
+    try:
+        assert "규칙 전용 모드" in w.mode.text()
+        view = w.settings_view
+        view.enabled.setChecked(True)
+        assert not view.save() and "모델 파일을 지정" in view.message.text()   # 모델 없이 켤 수 없다
+        assert not path.exists()
+        view.model.setText(str(tmp_path / "없는.gguf"))
+        assert not view.save() and "없습니다" in view.message.text()
+        model = tmp_path / "m.gguf"
+        model.write_bytes(b"GGUF")
+        view.model.setText(str(model))
+        view.mode.setCurrentIndex(view.mode.findData("정밀"))
+        assert view.save()
+        assert Settings.load(path) == Settings(llm_enabled=True, model_path=str(model), llm_mode="정밀")
+        assert w.review.settings.llm_enabled and "규칙 + 문맥 판단(정밀, m.gguf)" in w.mode.text()
+    finally:
+        w.close()
+
+
+def test_review_continues_with_rules_when_model_cannot_load(qapp, pack, tmp_path):
+    from app.settings import Settings
+
+    bad = Settings(llm_enabled=True, model_path=str(tmp_path / "없는.gguf"))
+    w = MainWindow(pack, tmp_path / "h.db", bad, tmp_path / "s.json")
+    try:
+        f = tmp_path / "a.hwpx"
+        f.write_bytes(hwpx_bytes([f"신청인 {make_rrn()}"]))
+        w.review.start([f])
+        w.review.worker.wait(10_000)
+        qapp.processEvents()
+        (review,) = w.review.reviews.values()
+        assert review["grade"] == "S" and review["mode"].startswith("규칙 전용")
+        assert "규칙만으로 검토" in w.review.status.text()
+    finally:
+        w.close()
+
+
+def test_review_uses_context_detector_from_settings(qapp, pack, tmp_path, monkeypatch):
+    import json
+
+    from app.detectors.context import ContextDetector
+    from app.ui import review_view
+
+    class Fake:
+        name = "fake"
+        last_stats = {"seconds": 0.1}
+
+        def generate(self, system, user, schema, max_tokens=300):
+            no = next(int(line.split(".")[0]) for line in user.splitlines() if "확정되지 않은" in line)
+            return json.dumps({"해당": [{"번호": no, "인용": "내부 검토 중", "이유": "미확정"}]}, ensure_ascii=False)
+
+    monkeypatch.setattr(review_view, "build_context_detector",
+                        lambda pack, settings: ContextDetector(pack.context, Fake()))
+    w = MainWindow(pack, tmp_path / "h.db")
+    try:
+        f = tmp_path / "안.hwpx"
+        f.write_bytes(hwpx_bytes(["조직개편(안)은 내부 검토 중이며 확정 전까지 공개를 금한다."]))
+        w.review.start([f])
+        w.review.worker.wait(10_000)
+        qapp.processEvents()
+        (review,) = w.review.reviews.values()
+        assert review["grade"] == "S?" and "CTX-DECISION" in review["finding_counts"]
+        assert "언어모델 판단" in w.review.result.findings.item(0, w.review.result.findings.columnCount() - 1).text() \
+            or any("언어모델 판단" in (w.review.result.findings.item(0, c).text())
+                   for c in range(w.review.result.findings.columnCount()))
+    finally:
+        w.close()
+
+
+def test_criteria_view_lists_context_topics(window, pack):
+    ids = {window.criteria.rules.item(r, 0).text() for r in range(window.criteria.rules.rowCount())}
+    assert {"CTX-DECISION", "CTX-AUDIT"} <= ids
+    assert "문맥 판단 주제 10개" in window.criteria.state.text()

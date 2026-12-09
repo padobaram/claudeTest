@@ -1,0 +1,149 @@
+"""설정 화면: 문맥 판단(로컬 언어모델) 사용 여부와 모델 파일."""
+from __future__ import annotations
+
+from pathlib import Path
+
+from PySide6.QtCore import QThread, Signal
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout,
+                               QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit,
+                               QPushButton, QSpinBox, QVBoxLayout, QWidget)
+
+from app.criteria.pack import CriteriaPack
+from app.settings import Settings
+
+GUIDE = (
+    "문맥 판단은 규칙(정규식)으로 잡기 어려운 내용을 PC 안의 언어모델로 한 번 더 살피는 기능입니다.\n"
+    "· 모델은 이 PC에서만 실행되며, 문서 내용을 외부로 보내지 않습니다.\n"
+    "· 언어모델의 판단은 항상 '확인필요'로 표시되고, 규칙이 찾은 결과를 지우거나 낮추지 못합니다.\n"
+    "· 언어모델은 틀릴 수 있습니다. 놓치는 내용도, 잘못 짚는 내용도 있으므로 최종 판단은 담당자가 합니다.\n"
+    "· 모델 파일(GGUF)은 프로그램에 들어 있지 않습니다. 기관에서 사용이 허용된 모델을 따로 받아 지정하세요."
+)
+
+
+class BenchWorker(QThread):
+    finished_text = Signal(str)
+
+    def __init__(self, pack: CriteriaPack, settings: Settings, parent=None):
+        super().__init__(parent)
+        self.pack, self.settings = pack, settings
+
+    def run(self) -> None:
+        try:
+            from app.llm import bench
+            from app.llm.backend import get_backend
+
+            backend = get_backend(self.settings.model_path, self.settings.llm_threads or None)
+            self.finished_text.emit(bench.render(bench.run(self.pack, backend, self.settings.llm_mode)))
+        except Exception as exc:
+            self.finished_text.emit(f"모델 시험 실패: {type(exc).__name__}: {exc}")
+
+
+class SettingsView(QWidget):
+    settings_changed = Signal(object)
+
+    def __init__(self, pack: CriteriaPack, settings: Settings, settings_path: Path | None = None, parent=None):
+        super().__init__(parent)
+        self.pack, self.settings, self.settings_path = pack, settings, settings_path
+        self.worker: BenchWorker | None = None
+
+        self.enabled = QCheckBox("문맥 판단 사용 (로컬 언어모델)")
+        self.model = QLineEdit()
+        self.model.setPlaceholderText("모델 파일(.gguf) 경로")
+        self.browse = QPushButton("찾아보기")
+        self.mode = QComboBox()
+        self.mode.addItem("선별 - 주제 낱말이 있는 부분만 판단(빠름)", "선별")
+        self.mode.addItem("정밀 - 본문 전체를 판단(느림)", "정밀")
+        self.threads = QSpinBox()
+        self.threads.setRange(0, 64)
+        self.threads.setSpecialValueText("자동")
+        self.max_chunks = QSpinBox()
+        self.max_chunks.setRange(1, 1000)
+        self.save_button = QPushButton("저장")
+        self.bench_button = QPushButton("모델 시험(가상 문항)")
+        self.message = QLabel("")
+        self.output = QPlainTextEdit()
+        self.output.setReadOnly(True)
+        self.output.setPlaceholderText("모델 시험 결과가 여기에 표시됩니다.")
+
+        row = QHBoxLayout()
+        row.addWidget(self.model, 1)
+        row.addWidget(self.browse)
+        form = QFormLayout()
+        form.addRow(self.enabled)
+        form.addRow("모델 파일", row)
+        form.addRow("판단 범위", self.mode)
+        form.addRow("사용할 CPU 스레드", self.threads)
+        form.addRow("파일당 최대 판단 구간", self.max_chunks)
+        buttons = QHBoxLayout()
+        buttons.addWidget(self.save_button)
+        buttons.addWidget(self.bench_button)
+        buttons.addStretch(1)
+        guide = QLabel(GUIDE)
+        guide.setObjectName("notices")
+        guide.setWordWrap(True)
+        layout = QVBoxLayout(self)
+        layout.addWidget(guide)
+        layout.addLayout(form)
+        layout.addLayout(buttons)
+        layout.addWidget(self.message)
+        layout.addWidget(self.output, 1)
+
+        self.browse.clicked.connect(self._browse)
+        self.save_button.clicked.connect(self.save)
+        self.bench_button.clicked.connect(self.run_bench)
+        self._load(settings)
+
+    def _load(self, s: Settings) -> None:
+        self.enabled.setChecked(s.llm_enabled)
+        self.model.setText(s.model_path)
+        self.mode.setCurrentIndex(max(0, self.mode.findData(s.llm_mode)))
+        self.threads.setValue(s.llm_threads)
+        self.max_chunks.setValue(s.llm_max_chunks)
+
+    def current(self) -> Settings:
+        return Settings(llm_enabled=self.enabled.isChecked(), model_path=self.model.text().strip(),
+                        llm_mode=self.mode.currentData(), llm_threads=self.threads.value(),
+                        llm_max_chunks=self.max_chunks.value())
+
+    def _browse(self) -> None:
+        name, _ = QFileDialog.getOpenFileName(self, "모델 파일 선택", "", "GGUF 모델 (*.gguf);;모든 파일 (*)")
+        if name:
+            self.model.setText(name)
+
+    def problem(self, s: Settings) -> str:
+        if not s.model_path:
+            return "모델 파일을 지정하세요."
+        if not Path(s.model_path).is_file():
+            return f"모델 파일이 없습니다: {s.model_path}"
+        return ""
+
+    def save(self) -> bool:
+        s = self.current()
+        problem = self.problem(s) if s.llm_enabled else ""
+        if problem:
+            self.message.setText(problem + " 저장하지 않았습니다.")
+            return False
+        s.save(self.settings_path)
+        self.settings = s
+        self.message.setText("저장했습니다. 다음 검토부터 적용됩니다.")
+        self.settings_changed.emit(s)
+        return True
+
+    def run_bench(self) -> None:
+        if self.worker is not None and self.worker.isRunning():
+            return
+        s = self.current()
+        problem = self.problem(s)
+        if problem:
+            self.message.setText(problem)
+            return
+        self.message.setText("모델 시험 중... 사무용 PC에서는 몇 분 걸릴 수 있습니다.")
+        self.bench_button.setEnabled(False)
+        self.worker = BenchWorker(self.pack, s, self)
+        self.worker.finished_text.connect(self._bench_done)
+        self.worker.start()
+
+    def _bench_done(self, text: str) -> None:
+        self.output.setPlainText(text)
+        self.message.setText("모델 시험이 끝났습니다.")
+        self.bench_button.setEnabled(True)

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -59,6 +60,9 @@ class CriteriaPack:
         names_path = self.root / "names.yaml"
         self.names: dict | None = (yaml.safe_load(names_path.read_text(encoding="utf-8"))
                                    if names_path.exists() else None)
+        context_path = self.root / "context.yaml"
+        self.context: dict | None = (yaml.safe_load(context_path.read_text(encoding="utf-8"))
+                                     if context_path.exists() else None)
         self.clauses: dict[str, dict] = {}
         self.lock: dict = {}
         build = self.root / "build"
@@ -125,6 +129,17 @@ class CriteriaPack:
                 errors.append("이름 탐지 설정: 등급에 영향을 주려면 근거(basis)가 있어야 함")
             if not self.names.get("surnames"):
                 errors.append("이름 탐지 설정: 성씨 목록이 비어 있음")
+        for topic in (self.context or {}).get("topics") or []:
+            where = f"문맥 판단 주제 {topic.get('id', '?')}"
+            if not topic.get("basis"):
+                errors.append(f"{where}: 근거(basis)가 없음")
+            errors += self._ref_errors(where, topic.get("basis") or [])
+            try:
+                re.compile(topic.get("keywords", ""))
+            except re.error as exc:
+                errors.append(f"{where}: 낱말 정규식 오류 {exc}")
+            if not topic.get("question"):
+                errors.append(f"{where}: 질문(question)이 없음")
         for purpose in self.policy.get("purposes", []):
             where = f"정책 {purpose.get('id')}"
             verdicts = purpose.get("verdict", {})

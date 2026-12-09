@@ -16,6 +16,7 @@ from app.models import STATUS_FAILED, STATUS_OK, ExtractResult, Finding
 from app.verdict.engine import decide
 
 MODE_RULES_ONLY = "규칙 전용(문맥 판단 미수행)"
+MODE_WITH_LLM = "규칙 + 문맥 판단({mode}, 모델 {model})"
 
 
 def _leaves(result: ExtractResult, prefix: str = ""):
@@ -29,7 +30,9 @@ def _leaves(result: ExtractResult, prefix: str = ""):
 
 
 def review_bytes(name: str, data: bytes, pack: CriteriaPack, path: str = "",
-                 store: AuditStore | None = None, now: datetime | None = None) -> dict:
+                 store: AuditStore | None = None, now: datetime | None = None,
+                 context=None) -> dict:
+    """context: 문맥 판단기(ContextDetector). 없으면 규칙 전용으로 검토한다."""
     now = now or datetime.now().astimezone()
     extracted = extract_bytes(name, data)
     detectors = [RuleDetector(pack.rules)]
@@ -38,6 +41,8 @@ def review_bytes(name: str, data: bytes, pack: CriteriaPack, path: str = "",
 
     findings: list[Finding] = []
     counts: dict[str, int] = {}
+    llm_notes: list[str] = []
+    llm_failed = False
     members = []
     is_archive = bool(extracted.children)
     for member, leaf in _leaves(extracted):
@@ -46,6 +51,15 @@ def review_bytes(name: str, data: bytes, pack: CriteriaPack, path: str = "",
             leaf_findings += detector.detect(leaf)
             for rid, n in detector.last_counts.items():
                 counts[rid] = counts.get(rid, 0) + n
+        if context is not None and not llm_failed:
+            try:
+                leaf_findings += context.detect(leaf)
+                for rid, n in context.last_counts.items():
+                    counts[rid] = counts.get(rid, 0) + n
+                llm_notes += context.notes
+            except Exception as exc:       # 언어모델 오류가 규칙 검토 결과까지 잃게 하지 않는다
+                llm_failed = True
+                llm_notes.append(f"문맥 판단 중 오류가 나서 규칙 검토만 반영함: {exc}")
         for f in leaf_findings:
             f.member = member if is_archive else ""
         findings += leaf_findings
@@ -63,12 +77,16 @@ def review_bytes(name: str, data: bytes, pack: CriteriaPack, path: str = "",
         if leaf is not extracted:
             warnings += [f"{leaf.name}: {w}" for w in leaf.warnings]
 
+    if context is not None and not llm_failed:
+        mode = MODE_WITH_LLM.format(mode=context.mode, model=getattr(context.backend, "name", "?"))
+    else:
+        mode = MODE_RULES_ONLY
     review = {
         "review_id": str(uuid.uuid4()),
         "reviewed_at": now.isoformat(timespec="seconds"),
         "app_version": __version__,
         "criteria_version": pack.version,
-        "mode": MODE_RULES_ONLY,
+        "mode": mode,
         "file": {"name": name, "path": path, "size": len(data), "format": extracted.format,
                  "sha256": hashlib.sha256(data).hexdigest(),
                  "extract_status": status, "extract_reason": reason,
@@ -76,7 +94,7 @@ def review_bytes(name: str, data: bytes, pack: CriteriaPack, path: str = "",
         "grade": decision["grade"],
         "grade_name": decision["grade_name"],
         "verdicts": decision["verdicts"],
-        "notes": decision["notes"],
+        "notes": decision["notes"] + llm_notes,
         "criteria_notes": pack.criteria_notes(now.date()),
         "aggregation_basis": decision.get("aggregation_basis", []),
         "findings": [f.to_dict() for f in findings],
@@ -91,6 +109,7 @@ def review_bytes(name: str, data: bytes, pack: CriteriaPack, path: str = "",
     return review
 
 
-def review_file(path: str | Path, pack: CriteriaPack, store: AuditStore | None = None) -> dict:
+def review_file(path: str | Path, pack: CriteriaPack, store: AuditStore | None = None,
+                context=None) -> dict:
     path = Path(path)
-    return review_bytes(path.name, path.read_bytes(), pack, str(path.resolve()), store)
+    return review_bytes(path.name, path.read_bytes(), pack, str(path.resolve()), store, context=context)
