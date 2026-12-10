@@ -15,6 +15,7 @@ from app.llm.factory import build_context_detector
 from app.pipeline import review_file
 from app.report import render
 from app.settings import Settings
+from app.simple import short_label, simplify
 from app.ui import viewmodel as vm
 from app.ui.widgets import ResultWidget
 
@@ -173,9 +174,8 @@ class ReviewView(QWidget):
     def _on_reviewed(self, path: str, review: dict) -> None:
         key = review["review_id"]
         self.reviews[key] = review
-        grade = review["grade"] or "판정불가"
-        item = self._add_item(key, f"[{grade}] {review['file']['name']}",
-                              vm.GRADE_COLORS.get(review["grade"], "#616161"))
+        simple = simplify(review)
+        item = self._add_item(key, f"[{short_label(review)}] {review['file']['name']}", simple["color"])
         self.files.setCurrentItem(item)
         self._step()
 

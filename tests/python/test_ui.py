@@ -78,9 +78,9 @@ def test_review_flow_shows_result_and_saves_history(window, qapp, tmp_path):
 
     assert view.files.count() == 2 and "2개 파일 검토 완료" in view.status.text()
     labels = [view.files.item(i).text() for i in range(view.files.count())]
-    assert "[S] 명단.hwpx" in labels and "[O] 공지.txt" in labels
+    assert "[외부 공개 불가] 명단.hwpx" in labels and "[외부 공개 가능] 공지.txt" in labels
 
-    view.files.setCurrentRow(labels.index("[S] 명단.hwpx"))
+    view.files.setCurrentRow(labels.index("[외부 공개 불가] 명단.hwpx"))
     result = view.result
     assert result.title.text() == "명단.hwpx" and "민감(S) 추정" in result.grade.text()
     assert column(result.verdicts, 1) == ["불가", "불가", "조건부", "조건부"]
@@ -100,8 +100,8 @@ def test_folder_is_expanded_and_unreadable_file_is_undecidable(window, qapp, tmp
     window.review.start([folder])
     wait_for_worker(window.review, qapp)
     labels = [window.review.files.item(i).text() for i in range(window.review.files.count())]
-    assert sorted(labels) == ["[O] a.txt", "[판정불가] 스캔.png"]
-    window.review.files.setCurrentRow(labels.index("[판정불가] 스캔.png"))
+    assert sorted(labels) == ["[외부 공개 가능] a.txt", "[판정 불가] 스캔.png"]
+    window.review.files.setCurrentRow(labels.index("[판정 불가] 스캔.png"))
     assert set(column(window.review.result.verdicts, 1)) == {"판정불가"}
 
 
@@ -113,7 +113,7 @@ def test_drop_event_starts_review(window, qapp, tmp_path):
     event = QDropEvent(QPoint(10, 10), Qt.CopyAction, mime, Qt.LeftButton, Qt.NoModifier)
     window.review.drop.dropEvent(event)
     wait_for_worker(window.review, qapp)
-    assert window.review.files.item(0).text() == "[S] 끌어놓기.txt"
+    assert window.review.files.item(0).text() == "[외부 공개 불가] 끌어놓기.txt"
 
 
 def test_empty_selection_reports_nothing_to_review(window, tmp_path):
@@ -305,3 +305,16 @@ def test_internal_notice_and_default_model_button(qapp, pack, tmp_path):
         assert "규칙 + 문맥 판단(선별, qwen2.5-1.5b-instruct-q4_k_m.gguf)" in w.mode.text()
     finally:
         w.close()
+
+
+def test_simple_banner_first_and_details_on_demand(window, qapp, pack):
+    result = window.review.result
+    assert result.banner.isHidden() and result.toggle.isHidden()          # 검토 전에는 보이지 않는다
+    result.show_review(review_bytes("명단.hwpx", hwpx_bytes([f"신청인 {make_rrn()}"]), pack))
+    assert not result.banner.isHidden() and "외부 공개 불가" in result.banner.text()
+    assert "주민등록번호" in result.simple.text() and "할 일" in result.simple.text()
+    assert result.details.isHidden() and result.findings.rowCount() >= 1   # 근거는 채워 두되 접어 둔다
+    result.toggle.click()
+    assert not result.details.isHidden() and result.toggle.text() == "자세한 근거 숨기기"
+    result.show_review(review_bytes("공지.txt", "행사를 개최합니다.".encode(), pack))
+    assert "외부 공개 가능" in result.banner.text() and "#1b7f3b" in result.banner.styleSheet()

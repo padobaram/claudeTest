@@ -24,6 +24,7 @@ from app.llm.backend import LLMError
 from app.llm.factory import build_context_detector
 from app.pipeline import review_file
 from app.report import render
+from app.simple import render_lines
 from app.settings import Settings
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -64,7 +65,9 @@ def cmd_review(args) -> int:
             continue
         review = review_file(path, pack, store, context)
         reviews.append(review)
-        if not args.json:
+        if args.brief:
+            print(review["file"]["name"], *render_lines(review), "", sep="\n")
+        elif not args.json:
             print(render(review, pack, args.max_findings))
     if args.json:
         print(json.dumps(reviews, ensure_ascii=False, indent=2))
@@ -189,6 +192,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--model", help="문맥 판단에 쓸 언어모델 파일(GGUF)")
     p.add_argument("--thorough", action="store_true", help="모든 구간을 언어모델로 판단(느림)")
     p.add_argument("--no-llm", action="store_true", help="설정과 무관하게 규칙만 사용")
+    p.add_argument("--brief", action="store_true", help="한눈에 보기(결론·이유·할 일)만 출력")
     p.set_defaults(func=cmd_review)
 
     p = sub.add_parser("history", help="판별 이력")

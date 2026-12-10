@@ -3,11 +3,14 @@ from __future__ import annotations
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QBrush, QColor
-from PySide6.QtWidgets import (QAbstractItemView, QFrame, QHeaderView, QLabel,
+from PySide6.QtWidgets import (QAbstractItemView, QFrame, QHeaderView, QLabel, QPushButton,
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from app.criteria.pack import CriteriaPack
+from html import escape
+
 from app.report import DISCLAIMER
+from app.simple import simplify
 from app.ui import viewmodel as vm
 
 
@@ -56,6 +59,18 @@ class ResultWidget(QWidget):
         self.title = QLabel("검토 결과가 여기에 표시됩니다.")
         self.title.setObjectName("resultTitle")
         self.title.setWordWrap(True)
+        self.banner = QLabel("")                      # 한눈에 보기: 큰 글씨의 결론
+        self.banner.setObjectName("banner")
+        self.banner.setWordWrap(True)
+        self.simple = QLabel("")                      # 목적별 결과, 이유, 할 일
+        self.simple.setObjectName("simple")
+        self.simple.setWordWrap(True)
+        self.simple.setTextFormat(Qt.RichText)
+        self.simple.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.toggle = QPushButton("자세한 근거 보기")
+        self.toggle.setCheckable(True)
+        self.toggle.toggled.connect(self.set_details_visible)
+        self.details = QWidget()
         self.grade = QLabel("")
         self.grade.setObjectName("gradeBadge")
         self.summary = QLabel("")
@@ -75,25 +90,37 @@ class ResultWidget(QWidget):
 
         line = QFrame()
         line.setFrameShape(QFrame.HLine)
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(self.title)
-        layout.addWidget(self.grade, 0, Qt.AlignLeft)
-        layout.addWidget(self.summary)
-        layout.addWidget(line)
         label = QLabel("활용 목적별 판정")
         label.setObjectName("sectionLabel")
-        layout.addWidget(label)
-        layout.addWidget(self.verdicts)
-        layout.addWidget(self.notices)
-        layout.addWidget(self.findings_label)
-        layout.addWidget(self.findings, 1)
+        detail = QVBoxLayout(self.details)
+        detail.setContentsMargins(0, 0, 0, 0)
+        detail.addWidget(line)
+        detail.addWidget(self.grade, 0, Qt.AlignLeft)
+        detail.addWidget(self.summary)
+        detail.addWidget(label)
+        detail.addWidget(self.verdicts)
+        detail.addWidget(self.notices)
+        detail.addWidget(self.findings_label)
+        detail.addWidget(self.findings, 1)
+        self.findings.setMinimumHeight(140)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(8, 0, 0, 0)
+        layout.addWidget(self.title)
+        layout.addWidget(self.banner)
+        layout.addWidget(self.simple)
+        layout.addWidget(self.toggle, 0, Qt.AlignLeft)
+        layout.addWidget(self.details, 1)
+        layout.addStretch(0)
         layout.addWidget(self.disclaimer)
+        self.details.setVisible(False)
         self.clear()
 
     def clear(self) -> None:
         self.review = None
         self.title.setText("검토 결과가 여기에 표시됩니다.")
+        self.banner.setVisible(False)
+        self.simple.setVisible(False)
+        self.toggle.setVisible(False)
         self.grade.setVisible(False)
         self.summary.setText("")
         self.notices.setVisible(False)
@@ -101,6 +128,36 @@ class ResultWidget(QWidget):
         self._fit_verdicts()
         fill_table(self.findings, [])
         self.findings_label.setText("탐지 항목")
+
+    def set_details_visible(self, on: bool) -> None:
+        self.details.setVisible(on)
+        self.simple.setVisible(not on and self.review is not None)   # 좁은 화면에서 겹치지 않게 번갈아 보인다
+        self.toggle.setText("자세한 근거 숨기기" if on else "자세한 근거 보기")
+        if on:
+            self.verdicts.resizeRowsToContents()
+            self._fit_verdicts()
+
+    def _show_simple(self, review: dict) -> None:
+        s = simplify(review)
+        self.banner.setText(f"{s['mark']}  {s['headline']}")
+        self.banner.setStyleSheet(f"background:{s['color']}; color:white; font-size:20pt; font-weight:bold; "
+                                  "padding:14px 18px; border-radius:8px;")
+        parts = [f"<p style='font-size:11pt'>{escape(s['detail'])}</p>", "<table cellspacing='6'>"]
+        for p in s["purposes"]:
+            parts.append(f"<tr><td style='color:{p['color']}; font-weight:bold'>{p['mark']}</td>"
+                         f"<td>{escape(p['name'])}</td>"
+                         f"<td style='color:{p['color']}; font-weight:bold'>{p['verdict']}</td></tr>")
+        parts.append("</table>")
+        if s["reasons"]:
+            parts.append("<p><b>이유</b></p><ul>" + "".join(f"<li>{escape(r)}</li>" for r in s["reasons"]))
+            if s["more"]:
+                parts.append(f"<li>그 밖에 {s['more']}건(자세한 근거 참고)</li>")
+            parts.append("</ul>")
+        parts.append(f"<p><b>할 일</b>: {escape(s['action'])}</p>")
+        self.simple.setText("".join(parts))
+        self.banner.setVisible(True)
+        self.toggle.setVisible(True)
+        self.simple.setVisible(not self.toggle.isChecked())
 
     def _fit_verdicts(self) -> None:
         """목적별 판정 표는 스크롤 없이 네 줄이 모두 보이게 높이를 맞춘다."""
@@ -117,6 +174,7 @@ class ResultWidget(QWidget):
     def show_review(self, review: dict) -> None:
         self.review = review
         self.title.setText(review["file"]["name"])
+        self._show_simple(review)
         color = vm.GRADE_COLORS.get(review["grade"], "#616161")
         self.grade.setText(f"추정 등급: {review['grade_name']}")
         self.grade.setStyleSheet(f"background:{color}; color:white; padding:4px 10px; border-radius:4px;")

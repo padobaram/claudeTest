@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from app.criteria.pack import CriteriaPack
 from app.notice import INTERNAL_NOTICE
+from app.simple import render_lines
 
 DISCLAIMER = ("이 결과는 프로그램의 자동 추정이며, 외부 공개·활용 전에 "
               "분임사이버보안담당관 등 담당자의 확인이 필요합니다.")
@@ -24,6 +25,12 @@ def render(review: dict, pack: CriteriaPack, max_findings: int = 30) -> str:
         f"SHA-256     : {f['sha256']}",
         f"적용 기준   : 기준팩 {review['criteria_version']} / 프로그램 {review['app_version']}",
         f"동작 모드   : {review['mode']}",
+        "",
+        *render_lines(review),
+        "",
+        "-" * 72,
+        "자세한 결과",
+        "-" * 72,
         f"추정 등급   : {review['grade_name']}",
         "",
         "[활용 목적별 판정]",
