@@ -42,6 +42,14 @@ def partial(text: str) -> str:
     return _mask_tail(text, max(2, len(re.sub(r"\W", "", text)) // 4))
 
 
+def person(text: str) -> str:
+    """사람 이름일 수 있는 값(문서 속성의 작성자 등). 한글 2~4자는 이름으로 보고 가운데를 가린다."""
+    text = text.strip()
+    if re.fullmatch(r"[가-힣]{2,4}", text):
+        return text[0] + "*" if len(text) == 2 else text[0] + "*" * (len(text) - 2) + text[-1]
+    return partial(text)
+
+
 def full(text: str) -> str:
     return "*" * 8
 
@@ -51,4 +59,4 @@ def none(text: str) -> str:
 
 
 MASKERS = {"rrn": rrn, "phone": phone, "email": email, "ipv4": ipv4,
-           "partial": partial, "full": full, "none": none}
+           "partial": partial, "person": person, "full": full, "none": none}

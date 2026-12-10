@@ -12,6 +12,8 @@ from app.models import (PART_BODY, PART_COMMENT, PART_HEADER, PART_METADATA,
 _SECTION = re.compile(r"Contents/section(\d+)\.xml$")
 _HEADER_TAGS = {"header", "footer"}
 _COMMENT_TAGS = {"memo", "hiddenComment", "footNote", "endNote"}
+_NOTE_LABELS = {"footNote": "각주", "endNote": "미주", "memo": "메모", "hiddenComment": "숨은 설명"}
+_IMAGE = re.compile(r"BinData/.+\.(jpe?g|png|bmp|gif|tiff?|wmf|emf)$", re.I)
 
 
 def _local(tag: str) -> str:
@@ -30,6 +32,10 @@ def extract(name: str, data: bytes) -> ExtractResult:
         for sec_no, sec_name in enumerate(sections, 1):
             root = ET.fromstring(z.read(sec_name))
             _walk(root, sec_no, result)
+        images = sum(1 for n in names if _IMAGE.search(n))
+        if images:
+            result.warnings.append(f"문서에 들어 있는 그림 {images}개의 내용은 읽지 않음(문자 인식 미지원). "
+                                   "그림 속 글자·서명·신분증 사본 등은 직접 확인 필요")
         if "Contents/content.hpf" in names:
             _metadata(ET.fromstring(z.read("Contents/content.hpf")), result)
     if not sections:
@@ -41,13 +47,20 @@ def _walk(root: ET.Element, sec_no: int, result: ExtractResult) -> None:
     counter = 0
     tables = 0
 
-    def visit(el: ET.Element, part: str, cell: tuple | None, ctx: dict | None) -> None:
+    def visit(el: ET.Element, part: str, cell: tuple | None, ctx: dict | None, note: str = "") -> None:
         nonlocal counter, tables
         tag = _local(el.tag)
         if tag in _HEADER_TAGS:
             part = PART_HEADER
         elif tag in _COMMENT_TAGS:
             part = PART_COMMENT
+            note = f" ({_NOTE_LABELS[tag]})"
+        if tag == "equation":                      # 수식은 한글 수식 편집기의 식 문자열로 들어 있다
+            script = " ".join("".join(c.itertext()).strip() for c in el if _local(c.tag) == "script")
+            if script.strip():
+                result.segments.append(
+                    Segment(script.strip(), f"구역 {sec_no} 문단 {counter} 수식{note}", part, cell=cell))
+            return
         if tag == "tbl":
             tables += 1
             ctx = {"table": sec_no * 10_000 + tables, "row": -1, "col": -1}
@@ -71,9 +84,9 @@ def _walk(root: ET.Element, sec_no: int, result: ExtractResult) -> None:
                            for t in run if _local(t.tag) == "t")
             if text.strip():
                 result.segments.append(
-                    Segment(text.strip(), f"구역 {sec_no} 문단 {counter}", part, cell=cell))
+                    Segment(text.strip(), f"구역 {sec_no} 문단 {counter}{note}", part, cell=cell))
         for child in el:
-            visit(child, part, cell, ctx)
+            visit(child, part, cell, ctx, note)
 
     visit(root, PART_BODY, None, None)
 

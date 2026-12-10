@@ -199,3 +199,31 @@ def test_hwp_real_sample_if_available():
     r = extract_bytes(samples[0].name, samples[0].read_bytes())
     assert r.format == "hwp" and r.status == "ok" and r.char_count() > 50
     assert any("가" <= ch <= "힣" for s in r.segments for ch in s.text)   # 한글이 읽힘
+
+
+def test_hwpx_equation_footnote_and_image_notice():
+    """통합 시험에서 발견: 수식·각주·그림이 있는 문서."""
+    import io
+    import zipfile
+
+    from app.extractors import extract_bytes
+
+    ns = ('xmlns:hs="http://www.hancom.co.kr/hwpml/2011/section" '
+          'xmlns:hp="http://www.hancom.co.kr/hwpml/2011/paragraph"')
+    body = ("<hp:p><hp:run><hp:t>배출계수 =</hp:t></hp:run><hp:run><hp:equation>"
+            "<hp:shapeComment>수식입니다.</hp:shapeComment><hp:script>{배출량} over {총발전량}</hp:script>"
+            "</hp:equation></hp:run></hp:p>"
+            "<hp:p><hp:run><hp:t>본문</hp:t><hp:ctrl><hp:footNote><hp:subList><hp:p><hp:run>"
+            "<hp:t>각주 내용</hp:t></hp:run></hp:p></hp:subList></hp:footNote></hp:ctrl></hp:run></hp:p>")
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("mimetype", "application/hwp+zip")
+        z.writestr("Contents/section0.xml", f'<?xml version="1.0"?><hs:sec {ns}>{body}</hs:sec>')
+        z.writestr("BinData/image1.JPG", b"\xff\xd8\xff")
+        z.writestr("Preview/PrvImage.png", b"\x89PNG")              # 미리보기는 본문 그림이 아니다
+    r = extract_bytes("수식.hwpx", buf.getvalue())
+    by_loc = {s.location: s for s in r.segments}
+    assert by_loc["구역 1 문단 1 수식"].text == "{배출량} over {총발전량}"
+    assert "수식입니다." not in " ".join(s.text for s in r.segments)
+    assert by_loc["구역 1 문단 3 (각주)"].text == "각주 내용" and by_loc["구역 1 문단 3 (각주)"].part == "comment"
+    assert r.status == "ok" and len(r.warnings) == 1 and "그림 1개" in r.warnings[0]

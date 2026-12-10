@@ -26,6 +26,10 @@ class FakeBackend:
         self.last_stats = {"seconds": 0.5}
 
     def generate(self, system, user, schema, max_tokens=300):
+        if "판단" in schema["properties"]:
+            self.calls.append(user)
+            out = self.answer(user)
+            return out if isinstance(out, str) else json.dumps(out, ensure_ascii=False)
         numbers = schema["properties"]["해당"]["items"]["properties"]["번호"]["enum"]
         assert numbers == list(range(1, len(numbers) + 1)) and "enum" not in json.dumps(RESPONSE_SCHEMA)
         self.calls.append(user)
@@ -329,3 +333,18 @@ def test_license_copy_is_shipped():
 
     text = (Path(__file__).parents[2] / "licenses" / "Qwen2.5-1.5B-Instruct-LICENSE.txt").read_text()
     assert "Apache License" in text and "Version 2.0" in text and "Alibaba Cloud" in text
+
+
+def test_optional_verify_pass_drops_unconfirmed_topics(pack):
+    def answer(prompt):
+        if "실제로 적혀 있습니까" in prompt:                              # 재확인 질문
+            return {"판단": "해당없음"}
+        return {"해당": [{"번호": topic_no(prompt, "확정되지 않은"), "인용": "내부 검토 중", "이유": "x"}]}
+
+    plain = detector(pack, FakeBackend(answer))
+    assert not plain.verify and len(plain.detect(doc(DRAFT))) == 1     # 기본은 재확인하지 않는다
+    strict = ContextDetector({**pack.context, "verify": True}, FakeBackend(answer))
+    assert strict.detect(doc(DRAFT)) == [] and strict.stats["rejected"] == 1 and strict.stats["calls"] == 2
+    unreadable = ContextDetector({**pack.context, "verify": True},
+                                 FakeBackend(lambda p: "??" if "실제로" in p else answer(p)))
+    assert len(unreadable.detect(doc(DRAFT))) == 1                      # 답을 못 읽으면 지우지 않는다

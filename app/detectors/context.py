@@ -48,6 +48,13 @@ RESPONSE_SCHEMA = {
 }
 
 
+VERIFY_SCHEMA = {
+    "type": "object",
+    "properties": {"판단": {"type": "string", "enum": ["해당", "해당없음"]}},
+    "required": ["판단"],
+}
+
+
 def schema_for(count: int) -> dict:
     """번호를 제시한 주제 범위로 묶은 답 형식. 모델이 범위 밖 번호를 아예 쓸 수 없게 한다."""
     schema = json.loads(json.dumps(RESPONSE_SCHEMA))
@@ -100,9 +107,12 @@ class ContextDetector:
         self.scrub_rules = scrub_rules or []
         # 참고 기준 덧붙이기는 기본으로 끈다(소형 모델이 참고 문구를 글로 착각하는 사례가 실측됨)
         self.retrieval_k = int(config.get("references", 0)) if retrieval_k is None else retrieval_k
+        # 재확인: 해당한다고 답한 주제를 하나씩 다시 물어 두 번 모두 해당일 때만 기록한다.
+        # 기본은 끈다. 1.5B 모델 실측에서 오탐은 2건→0건이 되었으나 놓침이 2건→7건으로 늘었다.
+        self.verify = bool(config.get("verify", False))
         self.last_counts: dict[str, int] = {}
         self.notes: list[str] = []
-        self.stats = {"calls": 0, "seconds": 0.0, "discarded": 0}
+        self.stats = {"calls": 0, "seconds": 0.0, "discarded": 0, "rejected": 0}
 
     # ------------------------------------------------------------ 글 묶기와 선별
     @staticmethod
@@ -201,6 +211,23 @@ class ContextDetector:
             accepted.append((topic, reason))
         return accepted
 
+    def confirm(self, chunk: Chunk, topic: Topic) -> bool:
+        """한 주제만 놓고 다시 묻는다. 답을 읽지 못하면 해당으로 본다(놓치는 쪽보다 확인시키는 쪽)."""
+        prompt = (f"[주제]\n{topic.question}\n\n[글]\n{chunk.text}\n\n"
+                  "위 글에 이 주제에 해당하는 구체적인 내용이 실제로 적혀 있습니까? "
+                  "주제와 관련된 낱말이 나오기만 하거나 제도를 일반적으로 설명하는 글이면 해당없음입니다.")
+        raw = self._ask(prompt, VERIFY_SCHEMA, 20)
+        try:
+            return json.loads(raw)["판단"] != "해당없음"
+        except Exception:
+            return True
+
+    def _ask(self, prompt: str, schema: dict, max_tokens: int = 300) -> str:
+        raw = self.backend.generate(SYSTEM_PROMPT, prompt, schema, max_tokens)
+        self.stats["calls"] += 1
+        self.stats["seconds"] += getattr(self.backend, "last_stats", {}).get("seconds", 0.0)
+        return raw
+
     def scrub(self, text: str) -> str:
         """이력에 남길 이유 문장에서 식별정보 꼴을 가린다."""
         for rule in self.scrub_rules:
@@ -216,10 +243,11 @@ class ContextDetector:
             todo = todo[:self.max_chunks]
         findings: list[Finding] = []
         for chunk, topics in todo:
-            raw = self.backend.generate(SYSTEM_PROMPT, self.build_prompt(chunk, topics), schema_for(len(topics)))
-            self.stats["calls"] += 1
-            self.stats["seconds"] += getattr(self.backend, "last_stats", {}).get("seconds", 0.0)
+            raw = self._ask(self.build_prompt(chunk, topics), schema_for(len(topics)))
             for topic, reason in self.parse(raw, chunk, topics):
+                if self.verify and not self.confirm(chunk, topic):
+                    self.stats["rejected"] += 1
+                    continue
                 self.last_counts[topic.id] = self.last_counts.get(topic.id, 0) + 1
                 findings.append(Finding(
                     rule_id=topic.id, category=topic.category, name=topic.name,

@@ -132,3 +132,11 @@ def test_rule_definition_errors():
         Rule.from_dict({**base, "basis": []})       # 근거 없는 등급 규칙 금지
     with pytest.raises(RuleError):
         Rule.from_dict({k: v for k, v in base.items() if k != "pattern"})
+
+
+def test_person_mask_hides_middle_of_korean_names():
+    from app.detectors.masking import MASKERS
+
+    assert MASKERS["person"]("홍길동") == "홍*동" and MASKERS["person"]("남궁민수") == "남**수"
+    assert MASKERS["person"]("이산") == "이*"
+    assert MASKERS["person"]("ADMIN") == "AD***"                        # 이름 꼴이 아니면 일반 가림

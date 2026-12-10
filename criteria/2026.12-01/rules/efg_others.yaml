@@ -23,4 +23,4 @@
   pattern: '\S.*'
   location: "'(?:author|creator|last_modified_by|last_saved_by|lastsaveby)'"
   scope: [metadata]
-  mask: partial
+  mask: person
