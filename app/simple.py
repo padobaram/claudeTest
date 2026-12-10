@@ -64,6 +64,11 @@ def simplify(review: dict) -> dict:
                         "verdict": SIMPLE_WORDS[v["verdict"]],
                         "mark": LEVELS[v["verdict"]]["mark"], "color": LEVELS[v["verdict"]]["color"]}
                        for v in verdicts]
+    graded = any(f.get("grade") for f in review.get("findings") or [])
+    if main == "조건부" and not graded:      # 탐지는 없고 읽지 못한 부분만 있는 경우
+        out["detail"] = "문제가 될 내용은 찾지 못했지만, 프로그램이 읽지 못한 부분이 있습니다."
+        out["action"] = ("읽지 못한 부분(그림·스캔 쪽 등)을 직접 확인하세요. "
+                         "문제가 없으면 담당자 확인 후 공개할 수 있습니다.")
     reasons = _reasons(review)
     out["reasons"], out["more"] = reasons[:MAX_REASONS], max(0, len(reasons) - MAX_REASONS)
     return out

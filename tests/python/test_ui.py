@@ -210,7 +210,7 @@ def test_settings_tab_saves_and_updates_mode(qapp, pack, tmp_path):
     path = tmp_path / "settings.json"
     w = MainWindow(pack, tmp_path / "h.db", Settings(), path)
     try:
-        assert "규칙 전용 모드" in w.mode.text()
+        assert "기본 모드" in w.mode.text()
         view = w.settings_view
         view.enabled.setChecked(True)
         assert not view.save() and "모델 파일을 지정" in view.message.text()   # 모델 없이 켤 수 없다
@@ -223,7 +223,7 @@ def test_settings_tab_saves_and_updates_mode(qapp, pack, tmp_path):
         view.mode.setCurrentIndex(view.mode.findData("정밀"))
         assert view.save()
         assert Settings.load(path) == Settings(llm_enabled=True, model_path=str(model), llm_mode="정밀")
-        assert w.review.settings.llm_enabled and "규칙 + 문맥 판단(정밀, m.gguf)" in w.mode.text()
+        assert w.review.settings.llm_enabled and "언어모델 추가 검토(정밀, m.gguf)" in w.mode.text()
     finally:
         w.close()
 
@@ -240,7 +240,7 @@ def test_review_continues_with_rules_when_model_cannot_load(qapp, pack, tmp_path
         w.review.worker.wait(10_000)
         qapp.processEvents()
         (review,) = w.review.reviews.values()
-        assert review["grade"] == "S" and review["mode"].startswith("규칙 전용")
+        assert review["grade"] == "S" and review["mode"].startswith("기본 모드")
         assert "규칙만으로 검토" in w.review.status.text()
     finally:
         w.close()
@@ -302,7 +302,7 @@ def test_internal_notice_and_default_model_button(qapp, pack, tmp_path):
         view.model.setText("예전 경로.gguf")
         assert view.apply_default()
         assert Settings.load(path) == Settings(llm_enabled=True, model_path="")
-        assert "규칙 + 문맥 판단(선별, qwen2.5-1.5b-instruct-q4_k_m.gguf)" in w.mode.text()
+        assert "언어모델 추가 검토(선별, qwen2.5-1.5b-instruct-q4_k_m.gguf)" in w.mode.text()
     finally:
         w.close()
 

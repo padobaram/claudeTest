@@ -17,7 +17,7 @@ def verdicts(review):
 def test_clean_document_is_open(pack):
     r = review_bytes("공지.hwpx", hwpx_bytes(["2026년 환경의 날 행사를 안내합니다."]), pack)
     assert r["grade"] == "O" and set(verdicts(r).values()) == {"가능"}
-    assert r["mode"].startswith("규칙 전용") and r["criteria_version"] == "2026.12-01"
+    assert r["mode"].startswith("기본 모드") and r["criteria_version"] == "2026.12-01"
     assert len(r["file"]["sha256"]) == 64 and r["reviewed_at"][-6] in "+-"     # 시간대 포함
 
 

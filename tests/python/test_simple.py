@@ -73,3 +73,13 @@ def test_simplify_never_changes_the_verdict(pack):
     before = [dict(v) for v in review["verdicts"]]
     simplify(review)
     assert review["verdicts"] == before
+
+
+def test_unread_parts_only_gets_its_own_wording(pack):
+    review = review_bytes("a.txt", "공지".encode(), pack)
+    for v in review["verdicts"]:
+        v["verdict"] = "조건부"
+    review["notes"] = ["일부 내용을 검토하지 못함: 3쪽은 글자가 거의 없음"]
+    s = simplify(review)
+    assert s["headline"] == "확인 후 공개 가능" and "읽지 못한 부분" in s["detail"]
+    assert "직접 확인" in s["action"] and "비공개 대상인지" not in s["action"]

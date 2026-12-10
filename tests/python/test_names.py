@@ -218,3 +218,54 @@ def test_pack_validates_name_settings(pack_copy):
     pack = CriteriaPack(pack_copy)
     assert pack.names is None
     assert review_bytes("a.txt", "성명: 홍길동".encode(), pack)["finding_counts"] == {}
+
+
+# ------------------------------------------------------------ 직무상 공개되는 이름
+def _review(pack, text):
+    from app.pipeline import review_bytes
+
+    return review_bytes("a.txt", text.encode(), pack)
+
+
+def test_public_office_names_are_reference_only(pack):
+    r = _review(pack, "24.9이소영 의원, 25.4 윤준병 의원 발의 중\n장관 홍길동은 개회사를 하였다.")
+    assert r["finding_counts"] == {"PUB-NAME": 3}
+    assert r["grade"] == "O" and {v["verdict"] for v in r["verdicts"]} == {"가능"}
+    f = r["findings"][0]
+    assert f["grade"] is None and f["name"] == "직무상 공개되는 이름(공개 가능)" and f["masked"] == "이*영"
+    assert "정보공개법 제9조제1항제6호 단서" in f["basis"][0]["detail"]
+
+
+def test_ordinary_titles_are_not_treated_as_public(pack):
+    r = _review(pack, "담당 차장 홍길동, 부장 김영수가 확인하였다.")
+    assert r["finding_counts"] == {"PI-NAME": 2} and r["grade"] == "S?"
+
+
+def test_public_name_with_identifier_is_not_exempt(pack):
+    r = _review(pack, "홍길동 의원 010-1234-5678")
+    assert "PUB-NAME" not in r["finding_counts"] and r["finding_counts"]["PI-NAME"] == 1
+    assert r["grade"] in ("S", "S?")
+
+
+def test_public_names_do_not_count_toward_aggregation(pack):
+    names = ["김민수", "이영희", "박준호", "최지훈", "정수진", "강현우"]
+    text = "\n".join(f"{names[i % 6]} 의원 {i}차 발의" for i in range(60))
+    r = _review(pack, text)
+    assert r["grade"] == "O" and not any("집합" in n for n in r["notes"])
+
+
+def test_role_words_are_not_names(pack):
+    r = _review(pack, "성명: 장관\n성명: 시장")
+    assert r["finding_counts"] == {}
+
+
+def test_public_setting_requires_basis(pack_copy):
+    import yaml
+
+    from app.criteria.pack import CriteriaPack
+
+    path = pack_copy / "names.yaml"
+    cfg = yaml.safe_load(path.read_text(encoding="utf-8"))
+    cfg["public"]["basis"] = []
+    path.write_text(yaml.safe_dump(cfg, allow_unicode=True), encoding="utf-8")
+    assert any("직무상 공개 이름 설정: 근거" in e for e in CriteriaPack(pack_copy).validate())

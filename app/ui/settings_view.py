@@ -14,7 +14,8 @@ from app.notice import INTERNAL_NOTICE, MODEL_NOTICE
 from app.settings import Settings
 
 GUIDE = (
-    "문맥 판단은 규칙(정규식)으로 잡기 어려운 내용을 PC 안의 언어모델로 한 번 더 살피는 기능입니다.\n"
+    "기본 모드는 프로그램에 저장된 지침·법령 기준(기준팩)으로 검토합니다.\n"
+    "옵션 모드는 여기에 더해, 규칙으로 잡기 어려운 내용을 PC 안의 언어모델로 한 번 더 살핍니다.\n"
     "· 모델은 이 PC에서만 실행되며, 문서 내용을 외부로 보내지 않습니다.\n"
     "· 언어모델의 판단은 항상 '확인필요'로 표시되고, 규칙이 찾은 결과를 지우거나 낮추지 못합니다.\n"
     "· 언어모델은 틀릴 수 있습니다. 놓치는 내용도, 잘못 짚는 내용도 있으므로 최종 판단은 담당자가 합니다.\n"
@@ -49,7 +50,7 @@ class SettingsView(QWidget):
         self.pack, self.settings, self.settings_path = pack, settings, settings_path
         self.worker: BenchWorker | None = None
 
-        self.enabled = QCheckBox("문맥 판단 사용 (로컬 언어모델)")
+        self.enabled = QCheckBox("옵션 모드 사용: 언어모델 추가 검토 (끄면 기본 모드: 지침 기반 검토만)")
         self.model = QLineEdit()
         self.model.setPlaceholderText(f"비워 두면 기본 모델({DEFAULT_MODEL['name']}) 사용")
         self.browse = QPushButton("찾아보기")

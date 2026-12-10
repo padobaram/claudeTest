@@ -184,7 +184,7 @@ def test_llm_adds_concern_but_cannot_lower_rule_findings(pack):
     quiet = review_bytes("a.hwpx", data, pack, context=build_context_detector(pack, Settings(), FakeBackend()))
     assert quiet["grade"] == "S" and "PI-RRN" in quiet["finding_counts"]
     assert "CTX-DECISION" not in quiet["finding_counts"]
-    assert quiet["mode"] == "규칙 + 문맥 판단(선별, 모델 fake-model)"
+    assert quiet["mode"] == "옵션 모드(지침 기반 검토 + 언어모델 추가 검토, 선별, 모델 fake-model)"
 
 
 def test_llm_only_finding_makes_document_conditional(pack):
@@ -205,7 +205,7 @@ def test_llm_failure_falls_back_to_rules(pack):
 
     ctx = build_context_detector(pack, Settings(), FakeBackend(broken))
     r = review_bytes("a.hwpx", hwpx_bytes([f"번호 {make_rrn()}", DRAFT]), pack, context=ctx)
-    assert r["grade"] == "S" and r["mode"].startswith("규칙 전용")
+    assert r["grade"] == "S" and r["mode"].startswith("기본 모드")
     assert any("문맥 판단 중 오류" in n and "메모리 부족" in n for n in r["notes"])
 
 

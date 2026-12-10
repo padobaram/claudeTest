@@ -15,8 +15,8 @@ from app.extractors import extract_bytes
 from app.models import STATUS_FAILED, STATUS_OK, ExtractResult, Finding
 from app.verdict.engine import decide
 
-MODE_RULES_ONLY = "규칙 전용(문맥 판단 미수행)"
-MODE_WITH_LLM = "규칙 + 문맥 판단({mode}, 모델 {model})"
+MODE_RULES_ONLY = "기본 모드(지침 기반 검토)"
+MODE_WITH_LLM = "옵션 모드(지침 기반 검토 + 언어모델 추가 검토, {mode}, 모델 {model})"
 
 
 def _leaves(result: ExtractResult, prefix: str = ""):

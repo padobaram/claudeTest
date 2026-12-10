@@ -125,6 +125,10 @@ class CriteriaPack:
             errors += self._ref_errors(f"규칙 {rule.id}", rule.basis)
         if self.names:
             errors += self._ref_errors("이름 탐지 설정", self.names.get("basis") or [])
+            public = self.names.get("public") or {}
+            errors += self._ref_errors("직무상 공개 이름 설정", public.get("basis") or [])
+            if public.get("roles") and not public.get("basis"):
+                errors.append("직무상 공개 이름 설정: 근거(basis)가 없음")
             if self.names.get("grade") and not self.names.get("basis"):
                 errors.append("이름 탐지 설정: 등급에 영향을 주려면 근거(basis)가 있어야 함")
             if not self.names.get("surnames"):

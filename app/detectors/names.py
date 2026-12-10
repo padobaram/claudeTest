@@ -65,7 +65,28 @@ class NameDetector:
             + particles) if spaced_titles and attached else None
         self._title_before_re = re.compile(
             rf"(?<![가-힣])(?:{alt(spaced_titles - {'군', '양'})})\s+{name}") if spaced_titles else None
+        # 직무상 공개되는 이름: 홍길동 의원 / 장관 홍길동
+        public = config.get("public") or {}
+        self.public = public
+        roles = _words(public.get("roles"))
+        self.stopwords |= roles
+        self._public_re = re.compile(
+            rf"(?<![가-힣])(?:([가-힣]{{2,4}})\s?(?:{alt(roles)})" + particles
+            + rf"|(?:{alt(roles)})\s+{name})") if roles else None
         self.last_counts: dict[str, int] = {}
+
+    def public_names(self, text: str) -> set[str]:
+        """이 글에서 공직 호칭과 함께 나온 이름. 식별정보가 함께 있는 줄은 제외한다."""
+        found: set[str] = set()
+        if self._public_re is None:
+            return found
+        for line in text.splitlines():
+            if self._has_identifier(line):
+                continue
+            for m in self._public_re.finditer(line):
+                if n := self.as_name(m.group(1) or m.group(2), strict=True):
+                    found.add(n)
+        return found
 
     # ------------------------------------------------------------ 이름 꼴 판정
     def as_name(self, token: str, strict: bool = False) -> str | None:
@@ -96,7 +117,7 @@ class NameDetector:
 
     # ------------------------------------------------------------ 탐지
     def detect(self, extracted: ExtractResult) -> list[Finding]:
-        hits: list[tuple[str, Segment]] = []          # (이름, 세그먼트)
+        hits: list[tuple[str, Segment, bool]] = []    # (이름, 세그먼트, 직무상 공개 여부)
         columns: dict[str, set[int]] = {}             # 줄 단위 표: 표 → 성명 열 번호
         cell_columns: dict[int, dict[int, int]] = {}  # 칸 단위 표: 표 → {성명 열: 제목 행}
         prev: Segment | None = None
@@ -112,25 +133,37 @@ class NameDetector:
             if prev is not None and self._is_label(prev.text) and (n := self.as_name(seg.text)):
                 names.append(n)
             names += self._from_text(seg.text)
+            public = self.public_names(seg.text)
+            names += sorted(public)
             for n in dict.fromkeys(names):
-                hits.append((n, seg))
+                hits.append((n, seg, n in public))
             prev = seg
 
-        findings, seen, count = [], set(), 0
-        for name, seg in hits:
+        findings, seen = [], set()
+        counts: dict[str, int] = {}
+        public_id = self.public.get("id", "PUB-NAME")
+        for name, seg, is_public in hits:
             masked = mask_name(name)
             key = (seg.location, name)
             if key in seen:
                 continue
             seen.add(key)
-            count += 1
-            if count > MAX_FINDINGS:
+            rule_id = public_id if is_public else self.rule_id
+            counts[rule_id] = counts.get(rule_id, 0) + 1
+            if counts[rule_id] > MAX_FINDINGS:
+                continue
+            if is_public:      # 등급 없음(참고): 등급 추정과 판정에 영향을 주지 않는다
+                findings.append(Finding(
+                    rule_id=public_id, category=self.category,
+                    name=self.public.get("name", "직무상 공개되는 이름(공개 가능)"), grade=None,
+                    certainty="확정", basis=list(self.public.get("basis") or []),
+                    location=seg.location, part=seg.part, masked=masked))
                 continue
             findings.append(Finding(
                 rule_id=self.rule_id, category=self.category, name=self.label, grade=self.grade,
                 certainty=self.certainty, basis=self.basis, location=seg.location,
                 part=seg.part, masked=masked))
-        self.last_counts = {self.rule_id: count} if count else {}
+        self.last_counts = counts
         return findings
 
     def _is_label(self, text: str) -> bool:
