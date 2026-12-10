@@ -1,6 +1,7 @@
 """명령줄 실행기.
 
-  python -m app gui                       화면 실행
+  python -m app web                       브라우저 화면 실행(이 PC에서만 접속)
+  python -m app gui                       데스크톱 화면 실행
   python -m app review 파일...            파일 검토
   python -m app history [--verify]        판별 이력 조회·무결성 확인
   python -m app llm setup                 기본 언어모델 적용(없으면 내려받기)
@@ -179,6 +180,19 @@ def cmd_gui(args) -> int:
     return run(Path(args.pack) if args.pack else None, Path(args.db) if args.db else None)
 
 
+def cmd_web(args) -> int:
+    from app.web import server
+
+    pack = load_pack(args.pack)
+    errors = pack.validate()
+    if errors:
+        print("기준팩에 문제가 있어 시작하지 않습니다:", *errors, sep="\n  - ", file=sys.stderr)
+        return 2
+    return server.run(pack, Path(args.db) if args.db else default_db(), port=args.port,
+                      open_browser=not args.no_browser,
+                      auto_exit=not (args.no_auto_exit or args.no_browser))
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m app", description="문서 외부 공개·활용 적합성 판별")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -214,6 +228,13 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--thorough", action="store_true")
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=cmd_llm)
+
+    p = sub.add_parser("web", help="브라우저 화면 실행(이 PC에서만 접속)")
+    p.add_argument("--pack"), p.add_argument("--db")
+    p.add_argument("--port", type=int, default=0, help="포트 번호(기본: 빈 포트 자동 선택)")
+    p.add_argument("--no-browser", action="store_true", help="브라우저를 자동으로 열지 않음")
+    p.add_argument("--no-auto-exit", action="store_true", help="브라우저가 닫혀도 끝내지 않음")
+    p.set_defaults(func=cmd_web)
 
     p = sub.add_parser("gui", help="화면 실행")
     p.add_argument("--pack"), p.add_argument("--db")

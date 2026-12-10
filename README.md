@@ -15,7 +15,7 @@
 - 판별 이력 저장(추가 전용, 해시 체인)과 결과서 출력
 - 문맥 판단(선택): PC 안의 언어모델(GGUF)로 규칙이 잡지 못하는 내용을 한 번 더 살핌
 - 기준팩 빌드·검사
-- 데스크톱 화면: 검토(끌어다 놓기), 이력 조회·무결성 확인, 기준 보기·원문 빌드, 설정(문맥 판단)
+- 브라우저 화면(로컬 웹): 검토(끌어다 놓기), 이력 조회·무결성 확인, 기준 보기, 설정. 데스크톱 화면(PySide6)도 그대로 사용 가능
 
 아직 없는 것: 2차(인터넷) 검토, 기준 관리 화면.
 
@@ -43,7 +43,7 @@ python -m app review 검토할파일.hwpx --brief
 ## 설치와 실행
 
 ```bash
-pip install pypdf python-docx openpyxl python-pptx olefile PyYAML charset-normalizer PySide6-Essentials
+pip install pypdf python-docx openpyxl python-pptx olefile PyYAML charset-normalizer
 ```
 
 기준 원문은 저장소에 들어 있지 않습니다. 처음 한 번 원문 폴더나 압축파일을 지정해 기준팩을 빌드합니다.
@@ -52,7 +52,15 @@ pip install pypdf python-docx openpyxl python-pptx olefile PyYAML charset-normal
 python -m app criteria build --sources 관련법.zip
 ```
 
-화면으로 실행:
+브라우저 화면으로 실행(기본):
+
+```bash
+python -m app web
+```
+
+프로그램이 이 PC 안에서만 접속되는 주소(`127.0.0.1`)를 열고 기본 브라우저를 띄웁니다. 인터넷을 쓰지 않으며, 다른 PC에서는 접속할 수 없습니다. 화면의 "종료"를 누르거나 브라우저를 닫으면(약 1분 30초 뒤) 프로그램이 끝납니다.
+
+데스크톱 화면으로 실행(PySide6 필요):
 
 ```bash
 python -m app gui
@@ -154,3 +162,12 @@ python packaging/build.py
 - 기본 모델 Qwen2.5-1.5B-Instruct는 Apache License 2.0으로 배포됩니다(Copyright 2024 Alibaba Cloud). 라이선스 사본은 `licenses/Qwen2.5-1.5B-Instruct-LICENSE.txt`에 있습니다.
 - "사내 내부용"은 이 프로그램의 운용 방침이며, Apache License 2.0이 요구하는 조건은 아닙니다. 이 라이선스가 요구하는 것은 모델 파일을 다른 곳에 전달할 때 라이선스 사본과 저작권 고지를 함께 전달하는 것입니다.
 - 모델을 기관 PC에 설치해 쓰는 것이 보안성 검토 등의 대상인지는 보안담당부서 확인이 필요합니다.
+
+## 브라우저 화면의 보안 장치
+
+- 서버는 `127.0.0.1`에만 열립니다. 같은 망의 다른 PC에서 접속할 수 없습니다.
+- 실행할 때마다 새 접속 토큰을 만들고, 토큰이 없는 요청은 기능을 쓸 수 없습니다. 토큰은 주소의 `#` 뒤에 실려 오고 화면이 읽은 뒤 주소에서 지웁니다.
+- 요청의 Host와 Origin을 확인해 다른 웹사이트가 이 프로그램을 부르지 못하게 합니다.
+- 올린 파일은 메모리에서만 검토하고 디스크에 저장하지 않습니다. 화면에는 가려진 근거만 전달됩니다.
+- 화면은 외부 자원(글꼴, 스크립트)을 불러오지 않습니다(내용 보안 정책으로 차단).
+- 한계: 같은 PC에 같은 사용자로 로그인한 다른 프로그램은 토큰 파일(`.gonggae-checker/web.json`)을 읽을 수 있습니다. 이는 그 프로그램이 문서 파일 자체도 읽을 수 있는 것과 같은 수준의 권한입니다.

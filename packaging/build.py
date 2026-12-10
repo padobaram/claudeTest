@@ -1,6 +1,7 @@
 """설치 묶음 만들기.
 
     python packaging/build.py                 묶음 폴더 + 휴대형 압축파일
+    python packaging/build.py --ui qt         브라우저 화면 대신 데스크톱 화면(PySide6)으로
     python packaging/build.py --no-llm        옵션 모드(언어모델 실행기) 없이
     python packaging/build.py --model 파일    모델 파일도 묶음에 넣기(1.1GB)
     python packaging/build.py --installer     Inno Setup 설치 파일까지(Windows, Inno Setup 필요)
@@ -23,15 +24,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 NAME = "공개적합성검토기"
-BASE_PACKAGES = ["pypdf", "python-docx", "openpyxl", "python-pptx", "olefile", "PyYAML",
-                 "charset-normalizer", "PySide6-Essentials"]
+BASE_PACKAGES = ["pypdf", "python-docx", "openpyxl", "python-pptx", "olefile", "PyYAML", "charset-normalizer"]
 README_TXT = """공개적합성 검토기 {version}
 
 [사내 내부용] 이 프로그램과 판별 결과는 기관 내부 업무용입니다.
 프로그램, 기준팩, 언어모델 파일, 결과서를 기관 외부로 배포하거나 제공하지 마십시오.
 
 실행
-  {exe}            화면으로 실행
+  {exe}            화면으로 실행(브라우저가 열립니다. 이 PC에서만 접속되며 인터넷을 쓰지 않습니다)
   gonggae-cli{ext} review 파일   명령줄로 검토
 
 폴더 구성
@@ -54,13 +54,18 @@ def app_version() -> str:
     return re.search(r'__version__\s*=\s*"([^"]+)"', (ROOT / "app" / "__init__.py").read_text(encoding="utf-8")).group(1)
 
 
-def check(with_llm: bool) -> None:
+def check(with_llm: bool, ui: str = "web") -> None:
     missing = []
-    for mod in ["PyInstaller", "PySide6", "pypdf", "docx", "openpyxl", "pptx", "olefile", "yaml"]:
+    for mod in ["PyInstaller", "pypdf", "docx", "openpyxl", "pptx", "olefile", "yaml"]:
         try:
             __import__(mod)
         except ImportError:
             missing.append(mod)
+    if ui == "qt":
+        try:
+            __import__("PySide6")
+        except ImportError:
+            missing.append("PySide6")
     if with_llm:
         try:
             __import__("llama_cpp")
@@ -77,8 +82,8 @@ def latest_pack() -> Path:
     return packs[-1]
 
 
-def run_pyinstaller(with_llm: bool, work: Path, dist: Path) -> Path:
-    env = dict(os.environ, GONGGAE_WITH_LLM="1" if with_llm else "0")
+def run_pyinstaller(with_llm: bool, work: Path, dist: Path, ui: str = "web") -> Path:
+    env = dict(os.environ, GONGGAE_WITH_LLM="1" if with_llm else "0", GONGGAE_UI=ui)
     cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean",
            "--workpath", str(work), "--distpath", str(dist), str(ROOT / "packaging" / "gonggae.spec")]
     log("PyInstaller 실행 중(몇 분 걸릴 수 있음)")
@@ -119,14 +124,15 @@ def _requirements(names: list[str]) -> list[md.Distribution]:
     return [seen[k] for k in sorted(seen)]
 
 
-def copy_licenses(out: Path, with_llm: bool) -> int:
+def copy_licenses(out: Path, with_llm: bool, ui: str = "web") -> int:
     """모델 라이선스와, 묶음에 들어가는 라이브러리의 라이선스 파일·목록을 넣는다."""
     dest = out / "licenses"
     shutil.copytree(ROOT / "licenses", dest)
     third = dest / "third_party"
     third.mkdir()
     rows = []
-    for dist in _requirements(BASE_PACKAGES + (["llama-cpp-python"] if with_llm else [])):
+    for dist in _requirements(BASE_PACKAGES + (["PySide6-Essentials"] if ui == "qt" else [])
+                              + (["llama-cpp-python"] if with_llm else [])):
         name, version = dist.metadata["Name"], dist.version
         meta = dist.metadata
         classifiers = [c.split("::")[-1].strip() for c in meta.get_all("Classifier") or [] if c.startswith("License")]
@@ -220,6 +226,8 @@ def main() -> int:
     parser.add_argument("--no-llm", action="store_true", help="언어모델 실행기를 넣지 않음(기본 모드 전용)")
     parser.add_argument("--model", help="묶음에 넣을 기본 모델 파일(.gguf)")
     parser.add_argument("--installer", action="store_true", help="Inno Setup 설치 파일도 만듦(Windows)")
+    parser.add_argument("--ui", choices=["web", "qt"], default="web",
+                        help="web: 브라우저 화면(기본), qt: 데스크톱 화면(PySide6 포함)")
     parser.add_argument("--no-zip", action="store_true")
     parser.add_argument("--dist", default=str(ROOT / "dist"))
     args = parser.parse_args()
@@ -227,12 +235,12 @@ def main() -> int:
     if args.model and not with_llm:
         sys.exit("[build] --model 과 --no-llm 은 함께 쓸 수 없음")
 
-    check(with_llm)
+    check(with_llm, args.ui)
     version = app_version()
     dist = Path(args.dist)
-    out = run_pyinstaller(with_llm, dist / "_work", dist)
+    out = run_pyinstaller(with_llm, dist / "_work", dist, args.ui)
     pack = copy_pack(out)
-    count = copy_licenses(out, with_llm)
+    count = copy_licenses(out, with_llm, args.ui)
     if args.model:
         copy_model(out, Path(args.model))
     write_readme(out, version, with_llm, bool(args.model))

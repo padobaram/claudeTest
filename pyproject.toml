@@ -4,13 +4,25 @@ version = "0.1.0"
 description = "문서 외부 공개·활용 적합성 판별 프로그램"
 requires-python = ">=3.11"
 dependencies = [
-  "pypdf", "python-docx", "openpyxl", "python-pptx", "olefile", "PyYAML", "charset-normalizer", "PySide6-Essentials",
+  "pypdf", "python-docx", "openpyxl", "python-pptx", "olefile", "PyYAML", "charset-normalizer",
 ]
 
 [project.optional-dependencies]
 dev = ["pytest", "reportlab"]
+desktop = ["PySide6-Essentials"]   # 데스크톱 화면(python -m app gui)을 쓸 때만 필요
 llm = ["llama-cpp-python"]   # 문맥 판단(로컬 언어모델)을 쓸 때만 필요
 
 [tool.pytest.ini_options]
 testpaths = ["tests/python"]
 pythonpath = ["."]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["app*"]
+
+[tool.setuptools.package-data]
+"app.web" = ["static/*"]
+"app.llm" = ["evalset.yaml"]

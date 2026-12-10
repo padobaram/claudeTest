@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>공개적합성 검토기</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>공개적합성 검토기</h1>
+  <nav id="tabs">
+    <button data-tab="review" class="active">검토</button>
+    <button data-tab="history">이력</button>
+    <button data-tab="criteria">기준</button>
+    <button data-tab="settings">설정</button>
+  </nav>
+  <span id="mode"></span>
+  <button id="quit" title="프로그램을 끝냅니다">종료</button>
+</header>
+
+<div id="blocked" class="panel hidden">
+  <h2>접속할 수 없습니다</h2>
+  <p>이 화면은 프로그램이 열어 준 주소로만 쓸 수 있습니다. 프로그램을 다시 실행하세요.</p>
+</div>
+
+<main id="review" class="tab">
+  <aside>
+    <div id="drop" tabindex="0">검토할 파일이나 폴더를<br>여기에 끌어다 놓으세요</div>
+    <div class="row">
+      <button id="pick-files">파일 선택</button>
+      <button id="pick-folder">폴더 선택</button>
+    </div>
+    <input type="file" id="file-input" multiple class="hidden">
+    <input type="file" id="folder-input" webkitdirectory class="hidden">
+    <p id="status" class="muted"></p>
+    <p class="label">검토한 파일</p>
+    <ul id="jobs"></ul>
+  </aside>
+  <section id="result" class="result"></section>
+</main>
+
+<main id="history" class="tab hidden">
+  <aside class="wide">
+    <div class="row">
+      <input id="history-name" type="search" placeholder="파일명으로 찾기">
+      <button id="history-search">찾기</button>
+      <button id="history-verify">이력 무결성 확인</button>
+    </div>
+    <p id="history-status" class="muted"></p>
+    <div class="scroll"><table id="history-table"></table></div>
+  </aside>
+  <section id="history-result" class="result"></section>
+</main>
+
+<main id="criteria" class="tab hidden single">
+  <section>
+    <h2 id="criteria-title"></h2>
+    <p id="criteria-state" class="notices"></p>
+    <p class="label">기준 문서</p>
+    <div class="scroll"><table id="criteria-documents"></table></div>
+    <p class="label">탐지 규칙</p>
+    <div class="scroll"><table id="criteria-rules"></table></div>
+  </section>
+</main>
+
+<main id="settings" class="tab hidden single">
+  <section class="form">
+    <p class="notices">기본 모드는 프로그램에 저장된 지침·법령 기준(기준팩)으로 검토합니다.<br>
+      옵션 모드는 여기에 더해, 규칙으로 잡기 어려운 내용을 PC 안의 언어모델로 한 번 더 살핍니다.<br>
+      · 모델은 이 PC에서만 실행되며, 문서 내용을 외부로 보내지 않습니다.<br>
+      · 언어모델의 판단은 항상 '확인필요'로 표시되고, 규칙이 찾은 결과를 지우거나 낮추지 못합니다.<br>
+      · 언어모델은 틀릴 수 있습니다. 놓치는 내용도, 잘못 짚는 내용도 있으므로 최종 판단은 담당자가 합니다.</p>
+    <p id="license-notice" class="disclaimer"></p>
+    <label class="check"><input type="checkbox" id="llm-enabled"> 옵션 모드 사용: 언어모델 추가 검토 (끄면 기본 모드: 지침 기반 검토만)</label>
+    <label>모델 파일 <input id="model-path" type="text" spellcheck="false"></label>
+    <p id="model-hint" class="muted"></p>
+    <label>판단 범위
+      <select id="llm-mode">
+        <option value="선별">선별 - 주제 낱말이 있는 부분만 판단(빠름)</option>
+        <option value="정밀">정밀 - 본문 전체를 판단(느림)</option>
+      </select></label>
+    <label>사용할 CPU 스레드(0은 자동) <input id="llm-threads" type="number" min="0" max="64"></label>
+    <label>파일당 최대 판단 구간 <input id="llm-max-chunks" type="number" min="1" max="1000"></label>
+    <div class="row">
+      <button id="apply-default">기본 모델 적용</button>
+      <button id="save-settings">저장</button>
+    </div>
+    <p id="settings-message" class="muted"></p>
+  </section>
+</main>
+
+<footer>
+  <p id="internal-notice" class="disclaimer"></p>
+  <p id="footer-info" class="muted"></p>
+</footer>
+<script src="app.js"></script>
+</body>
+</html>

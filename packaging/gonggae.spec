@@ -10,7 +10,9 @@ from PyInstaller.utils.hooks import collect_dynamic_libs
 ROOT = Path(SPECPATH).parent
 WITH_LLM = os.environ.get("GONGGAE_WITH_LLM", "1") == "1"
 
-binaries, hiddenimports = [], ["app.ui.main_window"]
+UI = os.environ.get("GONGGAE_UI", "web")            # web: 브라우저 화면, qt: 데스크톱 화면(PySide6)
+
+binaries, hiddenimports = [], ["app.web.server"] + (["app.ui.main_window"] if UI == "qt" else [])
 if WITH_LLM:
     binaries += collect_dynamic_libs("llama_cpp")        # llama.cpp 실행 라이브러리
     hiddenimports += ["llama_cpp"]
@@ -19,9 +21,11 @@ a = Analysis(
     [str(ROOT / "packaging" / "launcher_gui.py"), str(ROOT / "packaging" / "launcher_cli.py")],
     pathex=[str(ROOT)],
     binaries=binaries,
-    datas=[(str(ROOT / "app" / "llm" / "evalset.yaml"), "app/llm")],
+    datas=[(str(ROOT / "app" / "llm" / "evalset.yaml"), "app/llm"),
+           (str(ROOT / "app" / "web" / "static"), "app/web/static")],
     hiddenimports=hiddenimports,
-    excludes=["tkinter", "pytest", "reportlab", "PyInstaller"] + ([] if WITH_LLM else ["llama_cpp"]),
+    excludes=["tkinter", "pytest", "reportlab", "PyInstaller"] + ([] if WITH_LLM else ["llama_cpp"])
+             + ([] if UI == "qt" else ["PySide6", "shiboken6"]),
     noarchive=False,
 )
 pyz = PYZ(a.pure)

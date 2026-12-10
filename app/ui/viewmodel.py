@@ -76,3 +76,23 @@ def document_rows(pack: CriteriaPack) -> list[list[str]]:
                      d.effective_date.isoformat() if d.effective_date else "-",
                      d.usage, count, d.note])
     return rows
+
+
+def rule_rows(pack: CriteriaPack) -> list[list[str]]:
+    """기준 화면의 규칙 표: 정규식 규칙, 이름 탐지, 직무상 공개 이름, 문맥 판단 주제."""
+    rows = [[r.id, r.category, r.name, r.grade or "참고", basis_text(pack, r.basis)] for r in pack.rules]
+    if pack.names:
+        n = pack.names
+        rows.append([n.get("id", "PI-NAME"), n.get("category", "B"),
+                     n.get("name", "사람 이름") + " - 성씨·문맥 기반(names.yaml)",
+                     n.get("grade") or "참고", basis_text(pack, n.get("basis") or [])])
+        pub = n.get("public") or {}
+        if pub.get("roles"):
+            rows.append([pub.get("id", "PUB-NAME"), n.get("category", "B"),
+                         pub.get("name", "직무상 공개되는 이름") + " - 공직 호칭 기반(names.yaml)",
+                         "참고", basis_text(pack, pub.get("basis") or [])])
+    ctx = pack.context or {}
+    rows += [[t["id"], t.get("category", ""), t["name"] + " - 언어모델 문맥 판단(context.yaml)",
+              f"{t.get('grade', ctx.get('grade', 'S'))}(확인필요)", basis_text(pack, t.get("basis") or [])]
+             for t in ctx.get("topics", [])]
+    return rows

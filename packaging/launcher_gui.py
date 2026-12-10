@@ -7,7 +7,11 @@ for _name in ("stdout", "stderr"):
     if getattr(sys, _name) is None:
         setattr(sys, _name, open(os.devnull, "w", encoding="utf-8"))
 
+import importlib.util  # noqa: E402
+
 from app.cli import main  # noqa: E402
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:] or ["gui"]))
+    # 브라우저 화면이 기본이다. 데스크톱 화면(PySide6)을 넣어 만든 묶음이면 그 화면을 연다.
+    default = "gui" if importlib.util.find_spec("PySide6") else "web"
+    sys.exit(main(sys.argv[1:] or [default]))
