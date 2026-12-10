@@ -9,3 +9,4 @@ criteria/*/sources/
 criteria/*/build/
 *.db
 *.gguf
+dist/

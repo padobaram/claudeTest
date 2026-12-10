@@ -23,11 +23,11 @@ from app.criteria.pack import CriteriaPack
 from app.llm.backend import LLMError
 from app.llm.factory import build_context_detector
 from app.pipeline import review_file
+from app.paths import criteria_dir
 from app.report import render
 from app.simple import render_lines
 from app.settings import Settings
 
-ROOT = Path(__file__).resolve().parent.parent
 
 
 def default_db() -> Path:
@@ -36,7 +36,7 @@ def default_db() -> Path:
 
 
 def load_pack(arg: str | None) -> CriteriaPack:
-    return CriteriaPack(Path(arg)) if arg else CriteriaPack.latest(ROOT / "criteria")
+    return CriteriaPack(Path(arg)) if arg else CriteriaPack.latest(criteria_dir())
 
 
 def _expand(paths: list[str]) -> list[Path]:

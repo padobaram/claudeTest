@@ -11,6 +11,7 @@ import urllib.request
 from pathlib import Path
 
 from app.llm.backend import LLMError
+from app.paths import app_root, is_frozen
 from app.settings import config_dir
 
 DEFAULT_MODEL = {
@@ -26,6 +27,10 @@ DEFAULT_MODEL = {
 
 
 def default_model_path() -> Path:
+    """기본 모델의 위치. 프로그램 폴더의 models 에 들어 있으면 그것을, 아니면 사용자 폴더를 쓴다."""
+    bundled = app_root() / "models" / DEFAULT_MODEL["filename"]
+    if is_frozen() and bundled.is_file():
+        return bundled
     return config_dir() / "models" / DEFAULT_MODEL["filename"]
 
 
