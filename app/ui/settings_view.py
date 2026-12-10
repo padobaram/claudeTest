@@ -9,6 +9,8 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout,
                                QPushButton, QSpinBox, QVBoxLayout, QWidget)
 
 from app.criteria.pack import CriteriaPack
+from app.llm.models import DEFAULT_MODEL, default_model_path
+from app.notice import INTERNAL_NOTICE, MODEL_NOTICE
 from app.settings import Settings
 
 GUIDE = (
@@ -16,7 +18,8 @@ GUIDE = (
     "· 모델은 이 PC에서만 실행되며, 문서 내용을 외부로 보내지 않습니다.\n"
     "· 언어모델의 판단은 항상 '확인필요'로 표시되고, 규칙이 찾은 결과를 지우거나 낮추지 못합니다.\n"
     "· 언어모델은 틀릴 수 있습니다. 놓치는 내용도, 잘못 짚는 내용도 있으므로 최종 판단은 담당자가 합니다.\n"
-    "· 모델 파일(GGUF)은 프로그램에 들어 있지 않습니다. 기관에서 사용이 허용된 모델을 따로 받아 지정하세요."
+    "· 기본 모델은 Qwen2.5-1.5B-Instruct 입니다. 모델 파일(1.1GB)은 프로그램에 들어 있지 않으므로 "
+    "기본 위치에 두거나 직접 지정하세요."
 )
 
 
@@ -32,7 +35,7 @@ class BenchWorker(QThread):
             from app.llm import bench
             from app.llm.backend import get_backend
 
-            backend = get_backend(self.settings.model_path, self.settings.llm_threads or None)
+            backend = get_backend(self.settings.resolved_model_path(), self.settings.llm_threads or None)
             self.finished_text.emit(bench.render(bench.run(self.pack, backend, self.settings.llm_mode)))
         except Exception as exc:
             self.finished_text.emit(f"모델 시험 실패: {type(exc).__name__}: {exc}")
@@ -48,7 +51,7 @@ class SettingsView(QWidget):
 
         self.enabled = QCheckBox("문맥 판단 사용 (로컬 언어모델)")
         self.model = QLineEdit()
-        self.model.setPlaceholderText("모델 파일(.gguf) 경로")
+        self.model.setPlaceholderText(f"비워 두면 기본 모델({DEFAULT_MODEL['name']}) 사용")
         self.browse = QPushButton("찾아보기")
         self.mode = QComboBox()
         self.mode.addItem("선별 - 주제 낱말이 있는 부분만 판단(빠름)", "선별")
@@ -58,6 +61,7 @@ class SettingsView(QWidget):
         self.threads.setSpecialValueText("자동")
         self.max_chunks = QSpinBox()
         self.max_chunks.setRange(1, 1000)
+        self.default_button = QPushButton("기본 모델 적용")
         self.save_button = QPushButton("저장")
         self.bench_button = QPushButton("모델 시험(가상 문항)")
         self.message = QLabel("")
@@ -75,6 +79,7 @@ class SettingsView(QWidget):
         form.addRow("사용할 CPU 스레드", self.threads)
         form.addRow("파일당 최대 판단 구간", self.max_chunks)
         buttons = QHBoxLayout()
+        buttons.addWidget(self.default_button)
         buttons.addWidget(self.save_button)
         buttons.addWidget(self.bench_button)
         buttons.addStretch(1)
@@ -83,6 +88,10 @@ class SettingsView(QWidget):
         guide.setWordWrap(True)
         layout = QVBoxLayout(self)
         layout.addWidget(guide)
+        self.license_notice = QLabel(f"{INTERNAL_NOTICE}\n{MODEL_NOTICE}")
+        self.license_notice.setObjectName("disclaimer")
+        self.license_notice.setWordWrap(True)
+        layout.addWidget(self.license_notice)
         layout.addLayout(form)
         layout.addLayout(buttons)
         layout.addWidget(self.message)
@@ -90,6 +99,7 @@ class SettingsView(QWidget):
 
         self.browse.clicked.connect(self._browse)
         self.save_button.clicked.connect(self.save)
+        self.default_button.clicked.connect(self.apply_default)
         self.bench_button.clicked.connect(self.run_bench)
         self._load(settings)
 
@@ -111,11 +121,24 @@ class SettingsView(QWidget):
             self.model.setText(name)
 
     def problem(self, s: Settings) -> str:
-        if not s.model_path:
-            return "모델 파일을 지정하세요."
-        if not Path(s.model_path).is_file():
-            return f"모델 파일이 없습니다: {s.model_path}"
+        path = s.resolved_model_path()
+        if not path:
+            return f"모델 파일을 지정하세요. 기본 모델은 다음 위치에 두면 됩니다: {default_model_path()}"
+        if not Path(path).is_file():
+            return f"모델 파일이 없습니다: {path}"
         return ""
+
+    def apply_default(self) -> bool:
+        """기본 모델을 쓰도록 설정한다. 화면에서는 내려받지 않는다(인터넷 연결을 쓰지 않음)."""
+        path = default_model_path()
+        if not path.is_file():
+            self.message.setText(
+                f"기본 모델 파일이 없습니다. {DEFAULT_MODEL['filename']} 파일을 다음 위치에 두세요: {path}\n"
+                "인터넷망 PC에서는 명령줄에서 python -m app llm setup 으로 내려받을 수 있습니다.")
+            return False
+        self.model.setText("")
+        self.enabled.setChecked(True)
+        return self.save()
 
     def save(self) -> bool:
         s = self.current()

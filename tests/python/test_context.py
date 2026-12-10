@@ -261,3 +261,71 @@ def test_bench_scores_against_expected(pack):
     assert (result["tp"], result["fn"], result["fp"], result["exact"]) == (1, 1, 1, 1)
     assert result["recall"] == 0.5 and result["calls"] == 3
     assert "재현율 50%" in bench.render(result)
+
+
+# ------------------------------------------------------------ 기본 모델과 알림 문구
+def test_default_model_is_used_when_present(tmp_path, monkeypatch):
+    from app.llm import models
+
+    assert Settings().resolved_model_path() == ""                       # 파일이 없으면 쓰지 않는다
+    path = models.default_model_path()
+    assert path.name == "qwen2.5-1.5b-instruct-q4_k_m.gguf" and str(tmp_path) in str(path)
+    path.parent.mkdir(parents=True)
+    path.write_bytes(b"GGUF")
+    assert Settings().resolved_model_path() == str(path)
+    assert Settings(model_path="D:/다른.gguf").resolved_model_path() == "D:/다른.gguf"   # 직접 지정이 우선
+
+
+def test_model_integrity_check_and_fetch(tmp_path, monkeypatch):
+    import hashlib
+
+    from app.llm import models
+
+    src = tmp_path / "원본.gguf"
+    src.write_bytes(b"GGUF-model-bytes")
+    with pytest.raises(LLMError, match="SHA-256 불일치"):
+        models.verify(src)                                              # 기본 모델의 해시와 다르다
+    with pytest.raises(LLMError, match="SHA-256 불일치"):
+        models.fetch(tmp_path / "받음.gguf", url=src.as_uri())
+    assert not (tmp_path / "받음.gguf").exists() and not (tmp_path / "받음.gguf.part").exists()
+    monkeypatch.setitem(models.DEFAULT_MODEL, "sha256", hashlib.sha256(b"GGUF-model-bytes").hexdigest())
+    seen = []
+    got = models.fetch(url=src.as_uri(), progress=lambda done, total: seen.append(done))
+    assert got == models.default_model_path() and got.read_bytes() == b"GGUF-model-bytes" and seen
+    with pytest.raises(LLMError, match="내려받지 못함"):
+        models.fetch(tmp_path / "x.gguf", url=(tmp_path / "없음").as_uri())
+
+
+def test_cli_setup_enables_default_model(tmp_path, monkeypatch, capsys):
+    import hashlib
+
+    from app import cli
+    from app.llm import models
+
+    assert cli.main(["llm", "bench"]) == 2                              # 모델이 없으면 안내 후 종료
+    src = tmp_path / "원본.gguf"
+    src.write_bytes(b"GGUF!")
+    monkeypatch.setitem(models.DEFAULT_MODEL, "url", src.as_uri())
+    assert cli.main(["llm", "setup"]) == 2                              # 해시가 다르면 적용하지 않는다
+    assert not Settings.load().llm_enabled
+    monkeypatch.setitem(models.DEFAULT_MODEL, "sha256", hashlib.sha256(b"GGUF!").hexdigest())
+    capsys.readouterr()
+    assert cli.main(["llm", "setup"]) == 0
+    out = capsys.readouterr().out
+    assert "사내 내부용" in out and "Apache License 2.0" in out and "Alibaba Cloud" in out
+    s = Settings.load()
+    assert s.llm_enabled and s.model_path == "" and s.resolved_model_path() == str(models.default_model_path())
+
+
+def test_notice_appears_in_report(pack):
+    from app.report import render
+
+    review = review_bytes("a.hwpx", hwpx_bytes([PLAIN]), pack)
+    assert "[사내 내부용]" in render(review, pack)
+
+
+def test_license_copy_is_shipped():
+    from pathlib import Path
+
+    text = (Path(__file__).parents[2] / "licenses" / "Qwen2.5-1.5B-Instruct-LICENSE.txt").read_text()
+    assert "Apache License" in text and "Version 2.0" in text and "Alibaba Cloud" in text

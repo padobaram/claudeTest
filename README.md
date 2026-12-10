@@ -60,14 +60,26 @@ python -m app history --verify
 pip install llama-cpp-python
 ```
 
-모델 파일(GGUF)은 프로그램에 들어 있지 않습니다. 기관에서 사용이 허용된 모델을 받아 화면의 "설정" 탭에서 지정하거나 명령줄에서 지정합니다.
+기본 모델은 **Qwen2.5-1.5B-Instruct**(GGUF 4비트 양자화, 1.1GB)입니다. 모델 파일은 저장소와 프로그램에 들어 있지 않습니다.
+
+인터넷망 PC: 아래 명령이 모델을 내려받아 원본과 같은지(SHA-256) 확인한 뒤 문맥 판단을 켭니다.
+
+```bash
+python -m app llm setup
+```
+
+업무망 PC: 승인된 경로로 반입한 `qwen2.5-1.5b-instruct-q4_k_m.gguf` 파일을 `~/.gonggae-checker/models/` 폴더에 두고 같은 명령을 실행하거나(내려받지 않고 확인만 함), 화면의 "설정" 탭에서 "기본 모델 적용"을 누릅니다. 화면에서는 내려받지 않습니다.
+
+다른 모델을 쓰려면 "설정" 탭이나 명령줄에서 파일을 직접 지정합니다.
 
 ```bash
 python -m app review 검토할파일.hwpx --model 모델.gguf
 ```
 
+대상 PC에서의 속도와 정확도 측정:
+
 ```bash
-python -m app llm bench --model 모델.gguf
+python -m app llm bench
 ```
 
 - 모델은 이 PC에서만 실행되고 문서 내용을 외부로 보내지 않습니다.
@@ -100,3 +112,10 @@ python -m pytest
 | `policy.yaml` | 활용 목적별 판정 매트릭스 |
 
 고친 뒤 `python -m app criteria validate`로 규칙의 근거 조항이 기준 문서에 실제로 있는지 검사합니다.
+
+## 사내 내부용 알림과 라이선스
+
+- 이 프로그램과 판별 결과는 기관 내부 업무용입니다. 화면 아래쪽, 설정 탭, 결과서, `llm setup` 출력에 같은 알림이 표시됩니다(문구는 `app/notice.py`).
+- 기본 모델 Qwen2.5-1.5B-Instruct는 Apache License 2.0으로 배포됩니다(Copyright 2024 Alibaba Cloud). 라이선스 사본은 `licenses/Qwen2.5-1.5B-Instruct-LICENSE.txt`에 있습니다.
+- "사내 내부용"은 이 프로그램의 운용 방침이며, Apache License 2.0이 요구하는 조건은 아닙니다. 이 라이선스가 요구하는 것은 모델 파일을 다른 곳에 전달할 때 라이선스 사본과 저작권 고지를 함께 전달하는 것입니다.
+- 모델을 기관 PC에 설치해 쓰는 것이 보안성 검토 등의 대상인지는 보안담당부서 확인이 필요합니다.

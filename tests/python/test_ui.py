@@ -282,3 +282,26 @@ def test_criteria_view_lists_context_topics(window, pack):
     ids = {window.criteria.rules.item(r, 0).text() for r in range(window.criteria.rules.rowCount())}
     assert {"CTX-DECISION", "CTX-AUDIT"} <= ids
     assert "문맥 판단 주제 10개" in window.criteria.state.text()
+
+
+def test_internal_notice_and_default_model_button(qapp, pack, tmp_path):
+    from app.llm.models import default_model_path
+    from app.settings import Settings
+
+    path = tmp_path / "settings.json"
+    w = MainWindow(pack, tmp_path / "h.db", Settings(), path)
+    try:
+        assert "사내 내부용" in w.internal_notice.text()
+        view = w.settings_view
+        assert "사내 내부용" in view.license_notice.text() and "Apache License 2.0" in view.license_notice.text()
+        assert not view.apply_default() and "기본 모델 파일이 없습니다" in view.message.text()
+        assert not path.exists()
+        model = default_model_path()
+        model.parent.mkdir(parents=True)
+        model.write_bytes(b"GGUF")
+        view.model.setText("예전 경로.gguf")
+        assert view.apply_default()
+        assert Settings.load(path) == Settings(llm_enabled=True, model_path="")
+        assert "규칙 + 문맥 판단(선별, qwen2.5-1.5b-instruct-q4_k_m.gguf)" in w.mode.text()
+    finally:
+        w.close()

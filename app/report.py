@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from app.criteria.pack import CriteriaPack
+from app.notice import INTERNAL_NOTICE
 
 DISCLAIMER = ("이 결과는 프로그램의 자동 추정이며, 외부 공개·활용 전에 "
               "분임사이버보안담당관 등 담당자의 확인이 필요합니다.")
@@ -58,5 +59,5 @@ def render(review: dict, pack: CriteriaPack, max_findings: int = 30) -> str:
             out.append(f"      근거: {_basis(pack, item['basis'])}")
     if len(findings) > max_findings:
         out.append(f"  ... 외 {len(findings) - max_findings}건")
-    out += ["", DISCLAIMER, ""]
+    out += ["", DISCLAIMER, INTERNAL_NOTICE, ""]
     return "\n".join(out)

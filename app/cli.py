@@ -3,7 +3,8 @@
   python -m app gui                       화면 실행
   python -m app review 파일...            파일 검토
   python -m app history [--verify]        판별 이력 조회·무결성 확인
-  python -m app llm bench --model 파일    언어모델 속도·정확도 측정
+  python -m app llm setup                 기본 언어모델 적용(없으면 내려받기)
+  python -m app llm bench [--model 파일]  언어모델 속도·정확도 측정
   python -m app criteria build --sources  기준팩 빌드
   python -m app criteria validate         기준팩 검사
   python -m app criteria list             기준 문서 목록
@@ -86,9 +87,36 @@ def cmd_llm(args) -> int:
     from app.llm import bench
     from app.llm.backend import get_backend
 
+    from app.llm import models
+    from app.notice import INTERNAL_NOTICE, MODEL_NOTICE
+    from app.settings import Settings
+
+    if args.action == "setup":
+        path = Path(args.model) if args.model else models.default_model_path()
+        try:
+            if path.is_file():
+                print(f"모델 파일 확인 중: {path}")
+                models.verify(path)
+            else:
+                print(f"기본 모델을 내려받습니다({models.DEFAULT_MODEL['size'] / 1e9:.1f}GB): {models.DEFAULT_MODEL['url']}")
+                models.fetch(path)
+        except LLMError as exc:
+            print(f"기본 모델을 적용하지 못했습니다: {exc}", file=sys.stderr)
+            return 2
+        settings = Settings.load()
+        settings.llm_enabled = True
+        settings.model_path = "" if path == models.default_model_path() else str(path)
+        settings.save()
+        print(f"기본 모델을 적용했습니다: {models.DEFAULT_MODEL['name']}\n  위치: {path}\n  무결성(SHA-256): 일치")
+        print(MODEL_NOTICE, INTERNAL_NOTICE, sep="\n")
+        return 0
     pack = load_pack(args.pack)
+    model = args.model or Settings.load().resolved_model_path()
+    if not model:
+        print("언어모델 파일이 없습니다. --model 로 지정하거나 `python -m app llm setup` 을 먼저 실행하세요.", file=sys.stderr)
+        return 2
     try:
-        backend = get_backend(args.model, args.threads or None)
+        backend = get_backend(model, args.threads or None)
         result = bench.run(pack, backend, "정밀" if args.thorough else "선별")
     except LLMError as exc:
         print(f"언어모델을 쓸 수 없습니다: {exc}", file=sys.stderr)
@@ -176,8 +204,8 @@ def main(argv: list[str] | None = None) -> int:
     p.set_defaults(func=cmd_criteria)
 
     p = sub.add_parser("llm", help="언어모델 속도·정확도 측정")
-    p.add_argument("action", choices=["bench"])
-    p.add_argument("--model", required=True), p.add_argument("--pack")
+    p.add_argument("action", choices=["bench", "setup"])
+    p.add_argument("--model"), p.add_argument("--pack")
     p.add_argument("--threads", type=int, default=0)
     p.add_argument("--thorough", action="store_true")
     p.add_argument("--json", action="store_true")

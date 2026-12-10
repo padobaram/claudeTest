@@ -20,6 +20,15 @@ class Settings:
     llm_threads: int = 0         # 0이면 자동(코어 수 - 1)
     llm_max_chunks: int = 40
 
+    def resolved_model_path(self) -> str:
+        """지정한 모델이 없으면 기본 모델(기본 위치에 있을 때)을 쓴다."""
+        if self.model_path:
+            return self.model_path
+        from app.llm.models import default_model_path
+
+        path = default_model_path()
+        return str(path) if path.is_file() else ""
+
     @classmethod
     def load(cls, path: Path | None = None) -> "Settings":
         path = path or config_dir() / "settings.json"

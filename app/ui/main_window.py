@@ -5,12 +5,13 @@ import sys
 from pathlib import Path
 
 from PySide6.QtGui import QFont
-from PySide6.QtWidgets import QApplication, QLabel, QMainWindow, QMessageBox, QTabWidget
+from PySide6.QtWidgets import QApplication, QLabel, QMainWindow, QMessageBox, QTabWidget, QVBoxLayout, QWidget
 
 from app import __version__
 from app.criteria.pack import CriteriaPack
 from app.ui.criteria_view import CriteriaView
 from app.ui.history_view import HistoryView
+from app.notice import INTERNAL_NOTICE
 from app.settings import Settings
 from app.ui.review_view import ReviewView
 from app.ui.settings_view import SettingsView
@@ -45,7 +46,15 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(self.history, "이력")
         self.tabs.addTab(self.criteria, "기준")
         self.tabs.addTab(self.settings_view, "설정")
-        self.setCentralWidget(self.tabs)
+        self.internal_notice = QLabel(INTERNAL_NOTICE)
+        self.internal_notice.setObjectName("disclaimer")
+        self.internal_notice.setWordWrap(True)
+        central = QWidget()
+        box = QVBoxLayout(central)
+        box.setContentsMargins(6, 6, 6, 0)
+        box.addWidget(self.tabs, 1)
+        box.addWidget(self.internal_notice)
+        self.setCentralWidget(central)
         self.mode = QLabel("")
         self.statusBar().addPermanentWidget(self.mode)
         self.review.review_saved.connect(self.history.refresh)
@@ -66,7 +75,7 @@ class MainWindow(QMainWindow):
 
     def _show_mode(self) -> None:
         s = self.settings
-        mode = (f"규칙 + 문맥 판단({s.llm_mode}, {Path(s.model_path).name})" if s.llm_enabled
+        mode = (f"규칙 + 문맥 판단({s.llm_mode}, {Path(s.resolved_model_path()).name or '모델 없음'})" if s.llm_enabled
                 else "규칙 전용 모드")
         self.mode.setText(f"기준팩 {self.pack.version}  |  {mode}  |  인터넷 연결 사용 안 함")
 

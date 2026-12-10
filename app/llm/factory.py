@@ -13,9 +13,10 @@ def build_context_detector(pack: CriteriaPack, settings: Settings, backend=None)
     if backend is None:
         if not settings.llm_enabled:
             return None
-        if not settings.model_path:
-            raise LLMError("언어모델 파일이 지정되지 않음")
-        backend = get_backend(settings.model_path, settings.llm_threads or None)
+        model_path = settings.resolved_model_path()
+        if not model_path:
+            raise LLMError("언어모델 파일이 지정되지 않음(기본 모델도 기본 위치에 없음)")
+        backend = get_backend(model_path, settings.llm_threads or None)
     if not pack.context:
         raise LLMError("기준팩에 문맥 판단 주제(context.yaml)가 없음")
     index = ClauseIndex.from_pack(pack) if pack.built else None

@@ -90,3 +90,9 @@ def hwpx_table_bytes(rows: list[list[str]], before: list[str] = ()) -> bytes:
         z.writestr("mimetype", "application/hwp+zip")
         z.writestr("Contents/section0.xml", section)
     return buf.getvalue()
+
+
+@pytest.fixture(autouse=True)
+def isolated_home(tmp_path, monkeypatch):
+    """시험이 사용자의 실제 설정·모델 폴더를 읽거나 쓰지 않게 한다."""
+    monkeypatch.setenv("GONGGAE_HOME", str(tmp_path / "home"))
